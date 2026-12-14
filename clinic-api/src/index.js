@@ -1,5 +1,6 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { PROJECT_ID, ISSUER, validateFirebaseClaims, corsHeaders, createLicensedCustomToken, isLicenseClaimsCurrent } from "./auth-core.js";
+import { PROJECT_ID, validateFirebaseClaims, corsHeaders, createLicensedCustomToken, isLicenseClaimsCurrent } from "./auth-core.js";
+import { fetchAndVerifyMasterLicense, LicenseRejectionError } from "./license-core.js";
 import {
   getClinic, listActiveClinics, getClinicSubdocument, listClinicDoctors, getClinicDoctor,
   listAllClinicDoctorsRaw, listAllClinicReceptionistsRaw, patchFirestoreDocument,
@@ -22,33 +23,36 @@ const json = (body, status, headers = {}) => new Response(JSON.stringify(body), 
     "X-Content-Type-Options": "nosniff", ...headers }
 });
 
-async function authenticate(request) {
+async function authenticate(request, expectedProjectId = PROJECT_ID) {
   const authorization = request.headers.get("Authorization") || "";
   const match = /^Bearer ([A-Za-z0-9._~-]+)$/.exec(authorization);
   if (!match) throw new Error("UNAUTHENTICATED");
+  const expectedIssuer = `https://securetoken.google.com/${expectedProjectId}`;
   const { payload } = await jwtVerify(match[1], firebaseKeys, {
-    issuer: ISSUER, audience: PROJECT_ID, algorithms: ["RS256"], clockTolerance: 5
+    issuer: expectedIssuer, audience: expectedProjectId, algorithms: ["RS256"], clockTolerance: 5
   });
-  return validateFirebaseClaims(payload);
+  return validateFirebaseClaims(payload, Math.floor(Date.now() / 1000), expectedProjectId);
 }
 
-async function verifyMasterLicense(env) {
-  if (cachedMasterLicense && cachedMasterLicenseUntil > Date.now()) return cachedMasterLicense;
-  const response = await fetch(env.MASTER_LICENSE_API_URL, {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ projectId: env.CLINIC_PROJECT_ID }),
-    signal: AbortSignal.timeout(10000)
-  });
-  if (!response.ok) throw new Error("LICENSE_SERVICE_UNAVAILABLE");
-  const result = await response.json();
-  if (result?.valid !== true || result?.status !== "ACTIVE") throw new Error("LICENSE_NOT_ACTIVE");
-  cachedMasterLicense = {
-    status: result.status,
-    licenseType: result.licenseType || null,
-    expiresAt: result.expiresAt ?? null
-  };
-  cachedMasterLicenseUntil = Date.now() + 30_000;
-  return cachedMasterLicense;
+async function verifyMasterLicense(env, { bypassCache = false, requestedProjectId = null } = {}) {
+  const now = Date.now();
+  if (!bypassCache && !requestedProjectId && cachedMasterLicense && cachedMasterLicenseUntil > now) {
+    return cachedMasterLicense;
+  }
+  try {
+    const resolved = await fetchAndVerifyMasterLicense(env, { now, requestedProjectId });
+    cachedMasterLicense = {
+      status: resolved.status,
+      licenseType: resolved.licenseType,
+      expiresAt: resolved.expiresAt
+    };
+    cachedMasterLicenseUntil = now + 5_000;
+    return cachedMasterLicense;
+  } catch (err) {
+    cachedMasterLicense = null;
+    cachedMasterLicenseUntil = 0;
+    throw err;
+  }
 }
 
 const validId = value => typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
@@ -622,25 +626,44 @@ export default {
       return json({ error: "NOT_FOUND" }, 404, headers);
     }
     try {
-      const identity = await authenticate(request);
-      const license = await verifyMasterLicense(env);
+      const expectedProjectId = (typeof env.CLINIC_PROJECT_ID === "string" && env.CLINIC_PROJECT_ID.trim()) || PROJECT_ID;
+      const identity = await authenticate(request, expectedProjectId);
       if (url.pathname === "/v1/session" && request.method === "POST") {
-        const claimsCurrent = isLicenseClaimsCurrent(identity.claims);
+        let sessionBody = {};
+        try {
+          const rawBody = await request.text();
+          if (rawBody && rawBody.trim().length > 0) sessionBody = JSON.parse(rawBody);
+        } catch {
+          throw new Error("INVALID_JSON");
+        }
+        const requestedProjectId = typeof sessionBody?.projectId === "string" ? sessionBody.projectId.trim() : null;
+        const license = await verifyMasterLicense(env, { bypassCache: true, requestedProjectId });
+        const claimsCurrent = isLicenseClaimsCurrent(identity.claims, Date.now(), expectedProjectId);
         const bindings = await syncVerifiedStaffBindings(env, identity);
-        const customToken = claimsCurrent ? null : await createLicensedCustomToken(env, identity.uid);
-        return json({ authenticated: true, licensed: true, uid: identity.uid,
+        const customToken = claimsCurrent ? null : await createLicensedCustomToken(env, identity.uid, Date.now(), expectedProjectId);
+        return json({ authenticated: true, licensed: true, status: license.status, uid: identity.uid,
           email: identity.email, emailVerified: identity.emailVerified,
           claimedDoctorIds: bindings.claimedDoctorIds,
           claimedReceptionistIds: bindings.claimedReceptionistIds,
-          projectId: PROJECT_ID, licenseType: license.licenseType,
+          projectId: expectedProjectId, licenseType: license.licenseType,
           expiresAt: license.expiresAt, customToken }, 200, headers);
       }
+      await verifyMasterLicense(env);
       const data = await routeData(request, env, identity);
       return json(data, 200, headers);
     } catch (error) {
+      if (error instanceof LicenseRejectionError) {
+        return json({
+          error: error.message,
+          licensed: false,
+          status: error.details?.status || "INVALID",
+          licenseType: error.details?.licenseType ?? null,
+          expiresAt: error.details?.expiresAt ?? null
+        }, 403, headers);
+      }
       const code = error?.message || "SESSION_REJECTED";
       const status = ["UNAUTHENTICATED","TOKEN_EXPIRED","WRONG_PROJECT","INVALID_SUBJECT","INVALID_ISSUED_AT","INVALID_AUTH_TIME"].includes(code) ? 401 :
-        ["LICENSE_NOT_ACTIVE","FORBIDDEN","CLINIC_UNAVAILABLE","DATE_UNAVAILABLE","CLINIC_CLOSED_SUNDAY","DOCTOR_UNAVAILABLE","DOCTOR_NOT_SCHEDULED"].includes(code) ? 403 :
+        ["LICENSE_NOT_ACTIVE","LICENSE_PAUSED","LICENSE_EXPIRED","LICENSE_NOT_FOUND","FORBIDDEN","CLINIC_UNAVAILABLE","DATE_UNAVAILABLE","CLINIC_CLOSED_SUNDAY","DOCTOR_UNAVAILABLE","DOCTOR_NOT_SCHEDULED"].includes(code) ? 403 :
         ["CLINIC_NOT_FOUND","APPOINTMENT_NOT_FOUND","NOT_FOUND"].includes(code) ? 404 :
         ["INVALID_CLINIC","INVALID_PATH","INVALID_JSON","INVALID_PATIENT_NAME","INVALID_MOBILE","INVALID_VILLAGE","INVALID_DATE","INVALID_REQUEST_ID","INVALID_DOCTOR","INVALID_APPOINTMENT","INVALID_REASSIGNMENT_REASON"].includes(code) ? 400 :
         ["DAILY_CAPACITY_FULL","WALK_IN_OVERRIDE_REQUIRED","UNNECESSARY_OVERRIDE","IDEMPOTENCY_CONFLICT","APPOINTMENT_UNASSIGNED","APPOINTMENT_NOT_RESCHEDULABLE","APPOINTMENT_ALREADY_IN_DESTINATION_QUEUE"].includes(code) ? 409 :

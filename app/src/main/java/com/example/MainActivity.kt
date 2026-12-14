@@ -99,71 +99,38 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.text.style.TextAlign
+import com.example.domain.LicenceVerificationOutcome
+import com.example.domain.LicenseSessionEvaluator
+import com.example.domain.LicensedSession
+import com.google.firebase.FirebaseApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
-import kotlin.math.ceil
 
 private const val LICENSED_CLINIC_API = "https://clinicqueue-licensed-clinic-api.ezygames1234.workers.dev"
 
-private data class LicensedSession(
-    val active: Boolean,
-    val licenseType: String? = null,
-    val expiresAtMillis: Long? = null,
-    val expiresAtHasTime: Boolean = true,
-)
-
-private fun parseLicenceExpiry(value: Any?): Long? {
-    return when (value) {
-        is Number -> value.toLong().let { if (it in 1L..9_999_999_999L) it * 1000L else it }.takeIf { it > 0L }
-        is String -> {
-            val patterns = listOf(
-                "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
-                "yyyy-MM-dd'T'HH:mm:ssXXX",
-                "yyyy-MM-dd",
-            )
-            patterns.firstNotNullOfOrNull { pattern ->
-                runCatching {
-                    SimpleDateFormat(pattern, Locale.US).apply {
-                        isLenient = false
-                        timeZone = if (pattern == "yyyy-MM-dd") TimeZone.getDefault() else TimeZone.getTimeZone("UTC")
-                    }.parse(value)?.time
-                }.getOrNull()
-            }
-        }
-        is JSONObject -> {
-            val seconds = value.optLong("seconds", value.optLong("_seconds", -1L))
-            if (seconds > 0L) seconds * 1000L else null
-        }
-        else -> null
-    }
-}
-
-private fun formatLicenceDateTime(epochMillis: Long): String =
-    SimpleDateFormat("dd MMM yyyy, hh:mm:ss a z (XXX)", Locale.getDefault()).apply {
-        timeZone = TimeZone.getDefault()
-    }.format(Date(epochMillis))
-
-private fun formatLicenceDate(epochMillis: Long): String =
-    SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).apply {
-        timeZone = TimeZone.getDefault()
-    }.format(Date(epochMillis))
-
-private fun daysRemaining(epochMillis: Long, nowMillis: Long = System.currentTimeMillis()): Long =
-    ceil((epochMillis - nowMillis).coerceAtLeast(0L) / 86_400_000.0).toLong()
-
-private suspend fun verifyLicensedSession(): LicensedSession = withContext(Dispatchers.IO) {
-    val user = Firebase.auth.currentUser ?: throw IllegalStateException("Sign in before checking the clinic licence.")
-    val token = user.getIdToken(false).await().token
-        ?: throw IllegalStateException("Could not obtain Firebase sign-in token.")
+private suspend fun verifyLicensedSession(projectId: String): LicenceVerificationOutcome = withContext(Dispatchers.IO) {
+    val user = Firebase.auth.currentUser
+        ?: return@withContext LicenceVerificationOutcome.Rejected(
+            status = "UNAUTHENTICATED",
+            licenseType = null,
+            expiresAtMillis = null,
+            expiresAtHasTime = false,
+            message = "Sign in before checking the clinic licence.",
+        )
+    val token = runCatching { user.getIdToken(false).await().token }.getOrNull()
+        ?: return@withContext LicenceVerificationOutcome.TemporaryFailure(
+            "Could not obtain Firebase sign-in token. Check your connection and retry."
+        )
     val connection = (URL("$LICENSED_CLINIC_API/v1/session").openConnection() as HttpURLConnection).apply {
         requestMethod = "POST"
         connectTimeout = 10_000
@@ -173,28 +140,21 @@ private suspend fun verifyLicensedSession(): LicensedSession = withContext(Dispa
         setRequestProperty("Content-Type", "application/json")
     }
     try {
-        connection.outputStream.use { it.write("{}".toByteArray(Charsets.UTF_8)) }
+        val payload = JSONObject().apply {
+            if (projectId.isNotBlank()) put("projectId", projectId)
+        }.toString()
+        connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
         val status = connection.responseCode
         val body = (if (status in 200..299) connection.inputStream else connection.errorStream)
             ?.bufferedReader()?.use { it.readText() }.orEmpty()
-        if (status !in 200..299) throw IllegalStateException("Clinic licence verification failed (HTTP $status).")
-        val result = JSONObject(body)
-        val customToken = if (result.isNull("customToken")) null else result.optString("customToken").takeIf { it.isNotBlank() && it != "null" }
-        if (customToken != null) {
-            val tokenSegments = customToken.split('.')
-            if (tokenSegments.size != 3 || tokenSegments.any { it.isBlank() }) {
-                throw IllegalStateException("Clinic API returned an invalid Firebase custom token.")
-            }
-            Firebase.auth.signInWithCustomToken(customToken).await()
-            return@withContext LicensedSession(active = false)
-        }
-        if (!result.optBoolean("licensed", false)) throw IllegalStateException("The clinic licence could not be confirmed.")
-        val expiryValue = if (result.isNull("expiresAt")) null else result.opt("expiresAt")
-        LicensedSession(
-            active = true,
-            licenseType = result.optString("licenseType").takeIf { it.isNotBlank() && it != "null" },
-            expiresAtMillis = parseLicenceExpiry(expiryValue),
-            expiresAtHasTime = expiryValue !is String || expiryValue.contains('T'),
+        LicenseSessionEvaluator.evaluateSessionHttpResponse(status, body)
+    } catch (_: IOException) {
+        LicenceVerificationOutcome.TemporaryFailure(
+            "Cannot reach ClinicQueue licence service. Check your internet connection and retry."
+        )
+    } catch (error: Exception) {
+        LicenceVerificationOutcome.TemporaryFailure(
+            error.message ?: "ClinicQueue licence verification could not complete. Please retry."
         )
     } finally {
         connection.disconnect()
@@ -227,26 +187,101 @@ private fun ClinicQueueRoot() {
     }
 
     val user = currentUser
+    val context = LocalContext.current
+    val gateScope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val clinicProjectId = remember { runCatching { FirebaseApp.getInstance().options.projectId.orEmpty() }.getOrDefault("") }
+
     var licenceActive by remember(user?.uid) { mutableStateOf(false) }
     var licenceDetails by remember(user?.uid) { mutableStateOf<LicensedSession?>(null) }
     var licenceError by remember(user?.uid) { mutableStateOf("") }
+    var licenceRejectedStatus by remember(user?.uid) { mutableStateOf<String?>(null) }
+    var licenceTransientWarning by remember(user?.uid) { mutableStateOf("") }
     var licenceRetry by remember(user?.uid) { mutableStateOf(0) }
+
     LaunchedEffect(user?.uid, licenceRetry) {
         licenceActive = false
         licenceError = ""
+        licenceRejectedStatus = null
+        licenceTransientWarning = ""
         if (user != null) {
+            var transientFailures = 0
             while (true) {
-                try {
-                    val session = verifyLicensedSession()
-                    if (!session.active) continue
-                    licenceDetails = session
-                    licenceActive = true
-                    licenceError = ""
-                    delay(10 * 60 * 1000L)
-                } catch (error: Exception) {
-                    licenceActive = false
-                    licenceError = error.message ?: "Clinic licence verification failed."
-                    break
+                when (val outcome = verifyLicensedSession(clinicProjectId)) {
+                    is LicenceVerificationOutcome.RefreshTokenRequired -> {
+                        try {
+                            Firebase.auth.signInWithCustomToken(outcome.customToken).await()
+                            continue
+                        } catch (error: Exception) {
+                            licenceActive = false
+                            licenceRejectedStatus = "UNAVAILABLE"
+                            licenceError = error.message ?: "Could not refresh ClinicQueue licensed session."
+                            break
+                        }
+                    }
+                    is LicenceVerificationOutcome.Active -> {
+                        transientFailures = 0
+                        licenceDetails = outcome.session
+                        licenceActive = true
+                        licenceError = ""
+                        licenceRejectedStatus = null
+                        licenceTransientWarning = ""
+                        val now = System.currentTimeMillis()
+                        val expiresAt = outcome.session.expiresAtMillis
+                        val nextCheckDelayMs = if (
+                            !outcome.session.licenseType.equals("LIFETIME", ignoreCase = true) &&
+                            expiresAt != null
+                        ) {
+                            minOf(10 * 60 * 1000L, (expiresAt - now).coerceAtLeast(1_000L))
+                        } else {
+                            10 * 60 * 1000L
+                        }
+                        delay(nextCheckDelayMs)
+                    }
+                    is LicenceVerificationOutcome.Rejected -> {
+                        licenceActive = false
+                        licenceDetails = LicensedSession(
+                            active = false,
+                            status = outcome.status,
+                            licenseType = outcome.licenseType,
+                            expiresAtMillis = outcome.expiresAtMillis,
+                            expiresAtHasTime = outcome.expiresAtHasTime,
+                        )
+                        licenceRejectedStatus = outcome.status
+                        licenceError = outcome.message
+                        licenceTransientWarning = ""
+                        break
+                    }
+                    is LicenceVerificationOutcome.TemporaryFailure -> {
+                        if (!licenceActive) {
+                            licenceRejectedStatus = "UNAVAILABLE"
+                            licenceError = outcome.message
+                            licenceTransientWarning = ""
+                            break
+                        }
+                        val trialExpiredNow = licenceDetails?.let {
+                            !it.licenseType.equals("LIFETIME", ignoreCase = true) &&
+                                it.expiresAtMillis != null &&
+                                it.expiresAtMillis <= System.currentTimeMillis()
+                        } == true
+                        if (trialExpiredNow) {
+                            licenceActive = false
+                            licenceRejectedStatus = "EXPIRED"
+                            licenceError = "Your ClinicQueue trial licence has expired. Reconnect to the internet and renew to continue."
+                            licenceTransientWarning = ""
+                            break
+                        }
+                        transientFailures++
+                        if (transientFailures >= 3) {
+                            licenceActive = false
+                            licenceRejectedStatus = "UNAVAILABLE"
+                            licenceError = outcome.message
+                            licenceTransientWarning = ""
+                            break
+                        }
+                        licenceTransientWarning = "Temporary licence verification delay (${transientFailures}/2): ${outcome.message}"
+                        delay(30_000L)
+                    }
                 }
             }
         }
@@ -258,17 +293,53 @@ private fun ClinicQueueRoot() {
             onAuthSuccess = { currentUser = Firebase.auth.currentUser },
         )
     } else if (!licenceActive) {
+        val gateHeadline = when (licenceRejectedStatus) {
+            "PAUSED" -> "LICENCE PAUSED"
+            "EXPIRED" -> "LICENCE EXPIRED"
+            "NOT_FOUND" -> "LICENCE NOT REGISTERED"
+            "WRONG_PROJECT" -> "PROJECT LICENCE MISMATCH"
+            else -> "ClinicQueue licence verification required"
+        }
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(
                 modifier = Modifier.fillMaxSize().padding(24.dp),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                CircularProgressIndicator()
-                Text(if (licenceError.isBlank()) "Verifying ClinicQueue licence…" else "ClinicQueue licence verification required")
-                if (licenceError.isNotBlank()) {
-                    Text(licenceError)
-                    Button(onClick = { licenceError = ""; licenceActive = false; licenceRetry++ }) { Text("Retry") }
+                if (licenceError.isBlank()) {
+                    CircularProgressIndicator()
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text("Verifying ClinicQueue licence…", style = MaterialTheme.typography.titleMedium)
+                } else {
+                    Text(
+                        text = gateHeadline,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = StatusUnavailableRed,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = licenceError,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(modifier = Modifier.height(20.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Button(
+                            onClick = { licenceError = ""; licenceRejectedStatus = null; licenceActive = false; licenceRetry++ },
+                            modifier = Modifier.testTag("retry_licence_button"),
+                        ) {
+                            Text("Retry Verification")
+                        }
+                        OutlinedButton(
+                            onClick = { signOutUser(credentialManager = credentialManager, scope = gateScope) },
+                            modifier = Modifier.testTag("licence_sign_out_button"),
+                        ) {
+                            Text("Sign Out")
+                        }
+                    }
                 }
             }
         }
@@ -278,6 +349,8 @@ private fun ClinicQueueRoot() {
                 currentUserId = user.uid,
                 currentUserEmail = user.email.orEmpty(),
                 licenceDetails = licenceDetails,
+                licenceTransientWarning = licenceTransientWarning,
+                onRefreshLicence = { licenceRetry++ },
                 initialLanguage = AppLanguage.entries.firstOrNull { it.name == preAuthLanguage } ?: AppLanguage.ENGLISH,
             )
         }
@@ -290,6 +363,8 @@ private fun AuthenticatedClinicApp(
     currentUserId: String,
     currentUserEmail: String,
     licenceDetails: LicensedSession?,
+    licenceTransientWarning: String,
+    onRefreshLicence: () -> Unit,
     initialLanguage: AppLanguage,
 ) {
     val context = LocalContext.current
@@ -348,17 +423,8 @@ private fun AuthenticatedClinicApp(
         ImageEncodingHelper.decodeBase64ImageBitmap(selectedClinic?.logoImageData.orEmpty())
     }
 
-    val licenceDaysLeft = licenceDetails?.expiresAtMillis?.let { daysRemaining(it) }
-    val licenceReminderDays = licenceDetails?.expiresAtMillis
-        ?.takeIf { it > System.currentTimeMillis() }
-        ?.let(::daysRemaining)
-    val licenceExpiryDisplay = when {
-        licenceDetails?.licenseType.equals("LIFETIME", ignoreCase = true) -> "Lifetime licence"
-        else -> licenceDetails?.let { details ->
-            details.expiresAtMillis?.let {
-                if (details.expiresAtHasTime) formatLicenceDateTime(it) else formatLicenceDate(it)
-            }
-        }
+    val licenceDisplay = remember(licenceDetails) {
+        LicenseSessionEvaluator.buildDisplayState(licenceDetails)
     }
 
     // Automatically open First-Time Clinic Setup on genuinely fresh install; prevent unauthorized tab stickiness
@@ -499,7 +565,23 @@ private fun AuthenticatedClinicApp(
         Column(
             modifier = Modifier.fillMaxSize().padding(innerPadding),
         ) {
-            if (licenceReminderDays != null && licenceReminderDays in 0L..15L) {
+            if (licenceTransientWarning.isNotBlank()) {
+                Surface(
+                    color = StatusWarningContainer,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).testTag("licence_transient_warning"),
+                ) {
+                    Text(
+                        text = licenceTransientWarning,
+                        color = StatusWarningAmber,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                }
+            }
+
+            if (licenceDisplay.showExpiryReminder && licenceDisplay.daysRemaining != null) {
+                val reminderDays = licenceDisplay.daysRemaining
                 Surface(
                     color = StatusWarningContainer,
                     shape = RoundedCornerShape(12.dp),
@@ -507,17 +589,17 @@ private fun AuthenticatedClinicApp(
                 ) {
                     Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                         Text(
-                            text = if (licenceReminderDays <= 1L) "LICENCE EXPIRY WARNING" else "LICENCE EXPIRY REMINDER",
+                            text = if (reminderDays <= 1L) "LICENCE EXPIRY WARNING" else "LICENCE EXPIRY REMINDER",
                             color = StatusWarningAmber,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = if (licenceReminderDays <= 1L) "Your ClinicQueue licence expires within 24 hours. Please arrange renewal immediately." else "Your ClinicQueue licence expires in $licenceReminderDays days. Please arrange renewal.",
+                            text = if (reminderDays <= 1L) "Your ClinicQueue licence expires within 24 hours. Please arrange renewal immediately." else "Your ClinicQueue licence expires in $reminderDays days. Please arrange renewal.",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        licenceExpiryDisplay?.let { Text("Expiry: $it", style = MaterialTheme.typography.bodySmall) }
+                        licenceDisplay.expiryDisplay?.let { Text("Expiry: $it", style = MaterialTheme.typography.bodySmall) }
                     }
                 }
             }
@@ -674,9 +756,8 @@ private fun AuthenticatedClinicApp(
                             hasAdminAccess = hasAdminAccess,
                             isBusy = isBusy,
                             strings = strings,
-                            licenceType = licenceDetails?.licenseType,
-                            licenceExpiryDisplay = licenceExpiryDisplay,
-                            licenceDaysRemaining = licenceDaysLeft,
+                            licenceDisplay = licenceDisplay,
+                            onRefreshLicence = onRefreshLicence,
                             doctors = doctorProfiles,
                             doctorAvailabilityPlans = doctorAvailabilityList,
                             receptionists = receptionistProfiles,

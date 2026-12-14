@@ -12,6 +12,7 @@ import {
   serverTimestamp,
   type Firestore
 } from "firebase/firestore";
+import { verifyPwaSessionWithApi } from "./license";
 
 type Clinic = {
   id: string;
@@ -292,6 +293,7 @@ export default function App() {
   const [ready, setReady] = useState(false);
   const [uid, setUid] = useState("");
   const [error, setError] = useState("");
+  const [blockedTitle, setBlockedTitle] = useState("Licence verification required");
   const [clinics, setClinics] = useState<Clinic[]>([]);
   const [clinicsLoaded, setClinicsLoaded] = useState(false);
   const clinic = clinics.length === 1 ? clinics[0] : undefined;
@@ -327,25 +329,30 @@ export default function App() {
     const verifySession = async (user: import("firebase/auth").User) => {
       try {
         const token = await user.getIdToken();
-        const response = await fetch(CLINIC_API_URL + "/v1/session", {
-          method: "POST",
-          headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }
+        const outcome = await verifyPwaSessionWithApi({
+          clinicApiUrl: CLINIC_API_URL,
+          idToken: token,
+          projectId: firebaseConfig.projectId || ""
         });
-        if (!response.ok) throw new Error("Clinic licence verification failed (" + response.status + ").");
-        const result = (await response.json()) as { licensed?: boolean; customToken?: string | null };
-        if (result.customToken) {
-          await signInWithCustomToken(auth!, result.customToken);
+        if (disposed) return;
+        if (outcome.kind === "refresh") {
+          await signInWithCustomToken(auth!, outcome.customToken);
           return;
         }
-        if (result.licensed !== true) throw new Error("The clinic licence could not be confirmed.");
-        if (!disposed) {
-          setUid(user.uid);
-          setError("");
-          setReady(true);
+        if (outcome.kind === "blocked") {
+          setReady(false);
+          setBlockedTitle(outcome.title);
+          setError(outcome.message);
+          return;
         }
+        setUid(user.uid);
+        setError("");
+        setBlockedTitle("Licence verification required");
+        setReady(true);
       } catch (e) {
         if (!disposed) {
           setReady(false);
+          setBlockedTitle("Licence verification required");
           setError(e instanceof Error ? e.message : "Clinic licence verification failed. Please retry.");
         }
       }
@@ -356,7 +363,10 @@ export default function App() {
       } else {
         setReady(false);
         setUid("");
-        signInAnonymously(auth!).catch(e => setError(e.message || "Could not start a patient session."));
+        signInAnonymously(auth!).catch(e => {
+          setBlockedTitle("Connection unavailable");
+          setError(e instanceof Error ? e.message : "Could not start a patient session.");
+        });
       }
     });
     return () => {
@@ -372,16 +382,21 @@ export default function App() {
       const user = auth?.currentUser;
       if (!user) return;
       try {
-        const response = await fetch(CLINIC_API_URL + "/v1/session", {
-          method: "POST",
-          headers: { Authorization: "Bearer " + (await user.getIdToken()), "Content-Type": "application/json" }
+        const outcome = await verifyPwaSessionWithApi({
+          clinicApiUrl: CLINIC_API_URL,
+          idToken: await user.getIdToken(),
+          projectId: firebaseConfig.projectId || ""
         });
-        if (!response.ok) throw new Error("Clinic licence verification failed (" + response.status + ").");
-        const result = (await response.json()) as { licensed?: boolean; customToken?: string | null };
-        if (result.customToken) await signInWithCustomToken(auth!, result.customToken);
-        else if (result.licensed !== true) throw new Error("The clinic licence could not be confirmed.");
+        if (outcome.kind === "refresh") {
+          await signInWithCustomToken(auth!, outcome.customToken);
+        } else if (outcome.kind === "blocked") {
+          setReady(false);
+          setBlockedTitle(outcome.title);
+          setError(outcome.message);
+        }
       } catch (e) {
         setReady(false);
+        setBlockedTitle("Licence verification required");
         setError(e instanceof Error ? e.message : "Clinic licence verification expired. Reconnect to continue.");
       }
     }, 10 * 60 * 1000);
@@ -732,7 +747,7 @@ export default function App() {
       <main className="shell">
         <section className="panel">
           <p className="eyebrow">CLINICQUEUE LICENSED</p>
-          <h1>{error ? "Licence verification required" : "Connecting to clinic…"}</h1>
+          <h1>{error ? blockedTitle : "Connecting to clinic…"}</h1>
           {error && <div className="alert" role="alert">{error}</div>}
           <button
             className="primary"
@@ -742,19 +757,33 @@ export default function App() {
                 void auth.currentUser
                   .getIdToken()
                   .then(token =>
-                    fetch(CLINIC_API_URL + "/v1/session", {
-                      method: "POST",
-                      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }
+                    verifyPwaSessionWithApi({
+                      clinicApiUrl: CLINIC_API_URL,
+                      idToken: token,
+                      projectId: firebaseConfig.projectId || ""
                     })
                   )
-                  .then(async response => {
-                    if (!response.ok) throw new Error("Licence verification failed (" + response.status + ").");
-                    const result = (await response.json()) as { licensed?: boolean; customToken?: string | null };
-                    if (result.customToken) await signInWithCustomToken(auth!, result.customToken);
-                    else if (result.licensed === true) setReady(true);
-                    else throw new Error("The clinic licence could not be confirmed.");
+                  .then(async outcome => {
+                    if (outcome.kind === "refresh") {
+                      await signInWithCustomToken(auth!, outcome.customToken);
+                    } else if (outcome.kind === "active") {
+                      setUid(auth!.currentUser!.uid);
+                      setBlockedTitle("Licence verification required");
+                      setReady(true);
+                    } else {
+                      setBlockedTitle(outcome.title);
+                      setError(outcome.message);
+                    }
                   })
-                  .catch(e => setError(e instanceof Error ? e.message : "Licence verification failed."));
+                  .catch(e => {
+                    setBlockedTitle("Licence verification required");
+                    setError(e instanceof Error ? e.message : "Licence verification failed.");
+                  });
+              } else if (auth) {
+                signInAnonymously(auth).catch(e => {
+                  setBlockedTitle("Connection unavailable");
+                  setError(e instanceof Error ? e.message : "Could not start a patient session.");
+                });
               }
             }}
           >

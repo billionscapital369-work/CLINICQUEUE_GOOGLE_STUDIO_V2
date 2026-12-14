@@ -81,25 +81,62 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun AdminLicenceCard(
-    licenceType: String?,
-    licenceExpiryDisplay: String?,
-    licenceDaysRemaining: Long?,
+    licenceDisplay: com.example.domain.LicenceDisplayState,
+    onRefreshLicence: (() -> Unit)? = null,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth().testTag("admin_licence_status"),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text("ClinicQueue Licence", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text("Status: Active", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-            Text("Licence type: ${licenceType?.takeIf { it.isNotBlank() } ?: "Not provided"}")
-            Text("Expires: ${licenceExpiryDisplay ?: "Expiry date and time not provided by licence service"}")
-            licenceDaysRemaining?.let { days ->
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("ClinicQueue Licence", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Surface(
+                    color = if (licenceDisplay.showExpiryReminder) {
+                        MaterialTheme.colorScheme.errorContainer
+                    } else {
+                        MaterialTheme.colorScheme.primaryContainer
+                    },
+                    shape = RoundedCornerShape(8.dp),
+                ) {
+                    Text(
+                        text = licenceDisplay.badgeTitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (licenceDisplay.showExpiryReminder) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
+            Text("Licence type: ${licenceDisplay.typeLabel}")
+            if (!licenceDisplay.isLifetime) {
                 Text(
-                    "Days remaining: $days",
-                    fontWeight = FontWeight.Bold,
-                    color = if (days <= 15) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    "Expires: ${licenceDisplay.expiryDisplay ?: "Not provided by licence service"}",
+                    fontWeight = FontWeight.Medium,
                 )
+                licenceDisplay.daysRemaining?.let { days ->
+                    Text(
+                        "Days remaining: $days",
+                        fontWeight = FontWeight.Bold,
+                        color = if (days <= 15) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            if (onRefreshLicence != null) {
+                OutlinedButton(
+                    onClick = onRefreshLicence,
+                    modifier = Modifier.testTag("refresh_licence_button"),
+                ) {
+                    Text("Refresh Licence Status")
+                }
             }
         }
     }

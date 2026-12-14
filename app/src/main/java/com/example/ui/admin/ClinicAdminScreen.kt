@@ -50,9 +50,8 @@ fun ClinicAdminScreen(
     hasAdminAccess: Boolean,
     isBusy: Boolean,
     strings: LocalizedStrings,
-    licenceType: String?,
-    licenceExpiryDisplay: String?,
-    licenceDaysRemaining: Long?,
+    licenceDisplay: com.example.domain.LicenceDisplayState,
+    onRefreshLicence: () -> Unit,
     doctors: List<DoctorProfile>,
     doctorAvailabilityPlans: List<DoctorAvailabilityPlan>,
     receptionists: List<ReceptionistProfile>,
@@ -165,7 +164,7 @@ fun ClinicAdminScreen(
             ) {
                 if (createNewMode || adminSection == 0) {
                     item(key = "admin_licence_card") {
-                        AdminLicenceCard(licenceType, licenceExpiryDisplay, licenceDaysRemaining)
+                        AdminLicenceCard(licenceDisplay = licenceDisplay, onRefreshLicence = onRefreshLicence)
                     }
                     item(key = "admin_clinic_profile_card") {
                         ClinicProfileAndSetupCard(
