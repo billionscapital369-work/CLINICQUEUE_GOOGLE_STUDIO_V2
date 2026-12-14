@@ -1,0 +1,732 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.EventAvailable
+import androidx.compose.material.icons.filled.MedicalServices
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SupportAgent
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.auth.signOutUser
+import com.example.data.ClinicRepository
+import com.example.domain.AppLanguage
+import com.example.domain.AppRole
+import com.example.domain.SyncState
+import com.example.localization.AppStrings
+import com.example.ui.admin.ClinicAdminScreen
+import com.example.ui.auth.AuthScreen
+import com.example.ui.components.LanguageSwitcherRow
+import com.example.ui.doctor.DoctorDashboardScreen
+import com.example.ui.patient.PatientBookingScreen
+import com.example.ui.receptionist.ReceptionistScreen
+import com.example.ui.theme.ClinicQueueTheme
+import com.example.ui.theme.StatusInTownContainer
+import com.example.ui.theme.StatusInTownDarkGreen
+import com.example.ui.theme.StatusUnavailableContainer
+import com.example.ui.theme.StatusUnavailableRed
+import com.example.ui.theme.StatusWarningAmber
+import com.example.ui.theme.StatusWarningContainer
+import com.example.util.ImageEncodingHelper
+import com.example.util.NetworkConnectivityMonitor
+import com.example.viewmodel.ClinicViewModel
+import com.example.viewmodel.UiState
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import kotlin.math.ceil
+
+private const val LICENSED_CLINIC_API = "https://clinicqueue-licensed-clinic-api.ezygames1234.workers.dev"
+
+private data class LicensedSession(
+    val active: Boolean,
+    val licenseType: String? = null,
+    val expiresAtMillis: Long? = null,
+    val expiresAtHasTime: Boolean = true,
+)
+
+private fun parseLicenceExpiry(value: Any?): Long? {
+    return when (value) {
+        is Number -> value.toLong().let { if (it in 1L..9_999_999_999L) it * 1000L else it }.takeIf { it > 0L }
+        is String -> {
+            val patterns = listOf(
+                "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+                "yyyy-MM-dd'T'HH:mm:ssXXX",
+                "yyyy-MM-dd",
+            )
+            patterns.firstNotNullOfOrNull { pattern ->
+                runCatching {
+                    SimpleDateFormat(pattern, Locale.US).apply {
+                        isLenient = false
+                        timeZone = if (pattern == "yyyy-MM-dd") TimeZone.getDefault() else TimeZone.getTimeZone("UTC")
+                    }.parse(value)?.time
+                }.getOrNull()
+            }
+        }
+        is JSONObject -> {
+            val seconds = value.optLong("seconds", value.optLong("_seconds", -1L))
+            if (seconds > 0L) seconds * 1000L else null
+        }
+        else -> null
+    }
+}
+
+private fun formatLicenceDateTime(epochMillis: Long): String =
+    SimpleDateFormat("dd MMM yyyy, hh:mm:ss a z (XXX)", Locale.getDefault()).apply {
+        timeZone = TimeZone.getDefault()
+    }.format(Date(epochMillis))
+
+private fun formatLicenceDate(epochMillis: Long): String =
+    SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).apply {
+        timeZone = TimeZone.getDefault()
+    }.format(Date(epochMillis))
+
+private fun daysRemaining(epochMillis: Long, nowMillis: Long = System.currentTimeMillis()): Long =
+    ceil((epochMillis - nowMillis).coerceAtLeast(0L) / 86_400_000.0).toLong()
+
+private suspend fun verifyLicensedSession(): LicensedSession = withContext(Dispatchers.IO) {
+    val user = Firebase.auth.currentUser ?: throw IllegalStateException("Sign in before checking the clinic licence.")
+    val token = user.getIdToken(false).await().token
+        ?: throw IllegalStateException("Could not obtain Firebase sign-in token.")
+    val connection = (URL("$LICENSED_CLINIC_API/v1/session").openConnection() as HttpURLConnection).apply {
+        requestMethod = "POST"
+        connectTimeout = 10_000
+        readTimeout = 10_000
+        doOutput = true
+        setRequestProperty("Authorization", "Bearer $token")
+        setRequestProperty("Content-Type", "application/json")
+    }
+    try {
+        connection.outputStream.use { it.write("{}".toByteArray(Charsets.UTF_8)) }
+        val status = connection.responseCode
+        val body = (if (status in 200..299) connection.inputStream else connection.errorStream)
+            ?.bufferedReader()?.use { it.readText() }.orEmpty()
+        if (status !in 200..299) throw IllegalStateException("Clinic licence verification failed (HTTP $status).")
+        val result = JSONObject(body)
+        val customToken = if (result.isNull("customToken")) null else result.optString("customToken").takeIf { it.isNotBlank() && it != "null" }
+        if (customToken != null) {
+            val tokenSegments = customToken.split('.')
+            if (tokenSegments.size != 3 || tokenSegments.any { it.isBlank() }) {
+                throw IllegalStateException("Clinic API returned an invalid Firebase custom token.")
+            }
+            Firebase.auth.signInWithCustomToken(customToken).await()
+            return@withContext LicensedSession(active = false)
+        }
+        if (!result.optBoolean("licensed", false)) throw IllegalStateException("The clinic licence could not be confirmed.")
+        val expiryValue = if (result.isNull("expiresAt")) null else result.opt("expiresAt")
+        LicensedSession(
+            active = true,
+            licenseType = result.optString("licenseType").takeIf { it.isNotBlank() && it != "null" },
+            expiresAtMillis = parseLicenceExpiry(expiryValue),
+            expiresAtHasTime = expiryValue !is String || expiryValue.contains('T'),
+        )
+    } finally {
+        connection.disconnect()
+    }
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            ClinicQueueTheme {
+                ClinicQueueRoot()
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClinicQueueRoot() {
+    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var preAuthLanguage by rememberSaveable { mutableStateOf(AppLanguage.ENGLISH.name) }
+
+    DisposableEffect(Unit) {
+        val listener = FirebaseAuth.AuthStateListener { auth ->
+            currentUser = auth.currentUser
+        }
+        Firebase.auth.addAuthStateListener(listener)
+        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+    }
+
+    val user = currentUser
+    var licenceActive by remember(user?.uid) { mutableStateOf(false) }
+    var licenceDetails by remember(user?.uid) { mutableStateOf<LicensedSession?>(null) }
+    var licenceError by remember(user?.uid) { mutableStateOf("") }
+    var licenceRetry by remember(user?.uid) { mutableStateOf(0) }
+    LaunchedEffect(user?.uid, licenceRetry) {
+        licenceActive = false
+        licenceError = ""
+        if (user != null) {
+            while (true) {
+                try {
+                    val session = verifyLicensedSession()
+                    if (!session.active) continue
+                    licenceDetails = session
+                    licenceActive = true
+                    licenceError = ""
+                    delay(10 * 60 * 1000L)
+                } catch (error: Exception) {
+                    licenceActive = false
+                    licenceError = error.message ?: "Clinic licence verification failed."
+                    break
+                }
+            }
+        }
+    }
+    if (user == null) {
+        AuthScreen(
+            selectedLanguage = AppLanguage.entries.firstOrNull { it.name == preAuthLanguage } ?: AppLanguage.ENGLISH,
+            onLanguageSelected = { preAuthLanguage = it.name },
+            onAuthSuccess = { currentUser = Firebase.auth.currentUser },
+        )
+    } else if (!licenceActive) {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                CircularProgressIndicator()
+                Text(if (licenceError.isBlank()) "Verifying ClinicQueue licence…" else "ClinicQueue licence verification required")
+                if (licenceError.isNotBlank()) {
+                    Text(licenceError)
+                    Button(onClick = { licenceError = ""; licenceActive = false; licenceRetry++ }) { Text("Retry") }
+                }
+            }
+        }
+    } else {
+        key(user.uid) {
+            AuthenticatedClinicApp(
+                currentUserId = user.uid,
+                currentUserEmail = user.email.orEmpty(),
+                licenceDetails = licenceDetails,
+                initialLanguage = AppLanguage.entries.firstOrNull { it.name == preAuthLanguage } ?: AppLanguage.ENGLISH,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AuthenticatedClinicApp(
+    currentUserId: String,
+    currentUserEmail: String,
+    licenceDetails: LicensedSession?,
+    initialLanguage: AppLanguage,
+) {
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+
+    val viewModel: ClinicViewModel = viewModel(
+        key = currentUserId,
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY]) {
+                    "APPLICATION_KEY missing from CreationExtras"
+                }
+                val databaseId = app.getString(R.string.firestore_database_id)
+                val db = FirebaseFirestore.getInstance(databaseId)
+                ClinicViewModel(
+                    repository = ClinicRepository(db),
+                    currentUserId = currentUserId,
+                    currentUserEmail = currentUserEmail,
+                    isOnlineFlow = NetworkConnectivityMonitor.observeIsOnline(app),
+                )
+            }
+        },
+    )
+
+    LaunchedEffect(initialLanguage) {
+        viewModel.selectLanguage(initialLanguage)
+    }
+
+    val language by viewModel.selectedLanguage.collectAsStateWithLifecycle()
+    val activeRole by viewModel.activeRole.collectAsStateWithLifecycle()
+    val clinicsState by viewModel.clinicsState.collectAsStateWithLifecycle()
+    val selectedClinic by viewModel.selectedClinic.collectAsStateWithLifecycle()
+    val selectedDateKey by viewModel.selectedDateKey.collectAsStateWithLifecycle()
+    val availabilityState by viewModel.availabilityPlans.collectAsStateWithLifecycle()
+    val doctorAvailabilityState by viewModel.doctorAvailabilityPlans.collectAsStateWithLifecycle()
+    val myAppointmentsState by viewModel.myAppointments.collectAsStateWithLifecycle()
+    val staffAppointmentsState by viewModel.staffAppointments.collectAsStateWithLifecycle()
+    val auditLogsState by viewModel.auditLogs.collectAsStateWithLifecycle()
+    val doctorsState by viewModel.doctors.collectAsStateWithLifecycle()
+    val receptionistsState by viewModel.receptionists.collectAsStateWithLifecycle()
+    val linkedDoctorProfile by viewModel.linkedDoctorProfile.collectAsStateWithLifecycle()
+    val hasAdminAccess by viewModel.hasAdminAccess.collectAsStateWithLifecycle()
+    val hasReceptionAccess by viewModel.hasReceptionAccess.collectAsStateWithLifecycle()
+    val hasDoctorAccess by viewModel.hasDoctorAccess.collectAsStateWithLifecycle()
+    val lastBookingOutcome by viewModel.lastBookingOutcome.collectAsStateWithLifecycle()
+    val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
+    val feedback by viewModel.feedback.collectAsStateWithLifecycle()
+    val syncState by viewModel.syncState.collectAsStateWithLifecycle()
+
+    val doctorProfiles = (doctorsState as? UiState.Success)?.data.orEmpty()
+    val receptionistProfiles = (receptionistsState as? UiState.Success)?.data.orEmpty()
+    val strings = remember(language) { AppStrings.forLanguage(language) }
+    val clinicLogoBitmap = remember(selectedClinic?.logoImageData) {
+        ImageEncodingHelper.decodeBase64ImageBitmap(selectedClinic?.logoImageData.orEmpty())
+    }
+
+    val licenceDaysLeft = licenceDetails?.expiresAtMillis?.let { daysRemaining(it) }
+    val licenceReminderDays = licenceDetails?.expiresAtMillis
+        ?.takeIf { it > System.currentTimeMillis() }
+        ?.let(::daysRemaining)
+    val licenceExpiryDisplay = when {
+        licenceDetails?.licenseType.equals("LIFETIME", ignoreCase = true) -> "Lifetime licence"
+        else -> licenceDetails?.let { details ->
+            details.expiresAtMillis?.let {
+                if (details.expiresAtHasTime) formatLicenceDateTime(it) else formatLicenceDate(it)
+            }
+        }
+    }
+
+    // Automatically open First-Time Clinic Setup on genuinely fresh install; prevent unauthorized tab stickiness
+    LaunchedEffect(clinicsState, activeRole, hasDoctorAccess, hasReceptionAccess, hasAdminAccess) {
+        val clinicsList = (clinicsState as? UiState.Success)?.data
+        if (clinicsList != null && clinicsList.isEmpty()) {
+            if (activeRole != AppRole.ADMIN) {
+                viewModel.selectRole(AppRole.ADMIN)
+            }
+        } else {
+            when (activeRole) {
+                AppRole.DOCTOR -> if (!hasDoctorAccess) viewModel.selectRole(AppRole.PATIENT)
+                AppRole.RECEPTIONIST -> if (!hasReceptionAccess) viewModel.selectRole(AppRole.PATIENT)
+                AppRole.ADMIN -> if (!hasAdminAccess) viewModel.selectRole(AppRole.PATIENT)
+                AppRole.PATIENT -> Unit
+            }
+        }
+    }
+
+    BackHandler(enabled = activeRole != AppRole.PATIENT && selectedClinic != null) {
+        viewModel.selectRole(AppRole.PATIENT)
+    }
+
+    LaunchedEffect(feedback?.id) {
+        if (feedback != null) {
+            delay(4500L)
+            viewModel.clearFeedback()
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (clinicLogoBitmap != null) {
+                            Image(
+                                bitmap = clinicLogoBitmap.asImageBitmap(),
+                                contentDescription = selectedClinic?.clinicName ?: strings.appTitle,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)),
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = selectedClinic?.clinicName?.takeIf { it.isNotBlank() } ?: strings.appTitle,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = selectedClinic?.townOrCity?.takeIf { it.isNotBlank() } ?: strings.appSubtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                },
+                actions = {
+                    LanguageSwitcherRow(
+                        selected = language,
+                        onSelect = viewModel::selectLanguage,
+                        modifier = Modifier.padding(end = 4.dp),
+                    )
+                    IconButton(
+                        onClick = { signOutUser(credentialManager = credentialManager, scope = scope) },
+                        modifier = Modifier.testTag("sign_out_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Logout,
+                            contentDescription = strings.signOut,
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+            )
+        },
+        bottomBar = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "Developer: www.svanamsofts.com — Vijayapura",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { uriHandler.openUri("https://www.svanamsofts.com") }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+                if (selectedClinic != null) {
+                    NavigationBar(windowInsets = WindowInsets.navigationBars) {
+                        NavigationBarItem(
+                            selected = activeRole == AppRole.PATIENT,
+                            onClick = { viewModel.selectRole(AppRole.PATIENT) },
+                            icon = { Icon(Icons.Filled.EventAvailable, contentDescription = strings.navPatient) },
+                            label = { Text(strings.navPatient) },
+                            modifier = Modifier.testTag("nav_patient"),
+                        )
+                        if (hasDoctorAccess) {
+                            NavigationBarItem(
+                                selected = activeRole == AppRole.DOCTOR,
+                                onClick = { viewModel.selectRole(AppRole.DOCTOR) },
+                                icon = { Icon(Icons.Filled.MedicalServices, contentDescription = strings.navDoctor) },
+                                label = { Text(strings.navDoctor) },
+                                modifier = Modifier.testTag("nav_doctor"),
+                            )
+                        }
+                        if (hasReceptionAccess) {
+                            NavigationBarItem(
+                                selected = activeRole == AppRole.RECEPTIONIST,
+                                onClick = { viewModel.selectRole(AppRole.RECEPTIONIST) },
+                                icon = { Icon(Icons.Filled.SupportAgent, contentDescription = strings.navReception) },
+                                label = { Text(strings.navReception) },
+                                modifier = Modifier.testTag("nav_reception"),
+                            )
+                        }
+                        if (hasAdminAccess) {
+                            NavigationBarItem(
+                                selected = activeRole == AppRole.ADMIN,
+                                onClick = { viewModel.selectRole(AppRole.ADMIN) },
+                                icon = { Icon(Icons.Filled.AdminPanelSettings, contentDescription = strings.navAdmin) },
+                                label = { Text(strings.navAdmin) },
+                                modifier = Modifier.testTag("nav_admin"),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier.fillMaxSize().padding(innerPadding),
+        ) {
+            if (licenceReminderDays != null && licenceReminderDays in 0L..15L) {
+                Surface(
+                    color = StatusWarningContainer,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).testTag("licence_expiry_reminder"),
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        Text(
+                            text = if (licenceReminderDays <= 1L) "LICENCE EXPIRY WARNING" else "LICENCE EXPIRY REMINDER",
+                            color = StatusWarningAmber,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = if (licenceReminderDays <= 1L) "Your ClinicQueue licence expires within 24 hours. Please arrange renewal immediately." else "Your ClinicQueue licence expires in $licenceReminderDays days. Please arrange renewal.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        licenceExpiryDisplay?.let { Text("Expiry: $it", style = MaterialTheme.typography.bodySmall) }
+                    }
+                }
+            }
+
+            val strip = when (syncState) {
+                SyncState.LIVE_SYNCED -> SyncStripStyle(StatusInTownContainer.copy(alpha = 0.7f), StatusInTownDarkGreen, Icons.Filled.CloudDone, "Live Synced with Firebase")
+                SyncState.SYNCING -> SyncStripStyle(StatusWarningContainer.copy(alpha = 0.8f), StatusWarningAmber, Icons.Filled.CloudSync, "Syncing live queue with Firebase...")
+                SyncState.OFFLINE_CACHE -> SyncStripStyle(StatusUnavailableContainer, StatusUnavailableRed, Icons.Filled.CloudOff, "Offline — viewing cached queue; bookings require live connection")
+            }
+            Surface(color = strip.bg, modifier = Modifier.fillMaxWidth().testTag("sync_status_strip")) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(imageVector = strip.icon, contentDescription = null, tint = strip.fg)
+                    Text(text = strip.label, style = MaterialTheme.typography.labelMedium, color = strip.fg, fontWeight = FontWeight.SemiBold)
+                }
+            }
+
+            if (isBusy) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().testTag("global_busy_indicator"))
+            }
+
+            feedback?.let { banner ->
+                Surface(
+                    color = if (banner.isError) StatusUnavailableContainer else StatusInTownContainer,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).testTag("feedback_banner"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = banner.message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (banner.isError) StatusUnavailableRed else StatusInTownDarkGreen,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = viewModel::clearFeedback) { Text("OK") }
+                    }
+                }
+            }
+
+            when (val cState = clinicsState) {
+                is UiState.Loading -> {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            CircularProgressIndicator()
+                            Text("Connecting to Firebase live queue...", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                is UiState.Error -> {
+                    Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                        Surface(color = StatusUnavailableContainer, shape = RoundedCornerShape(16.dp)) {
+                            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(text = cState.message, style = MaterialTheme.typography.bodyLarge, color = StatusUnavailableRed)
+                                Button(onClick = viewModel::retryConnection, modifier = Modifier.testTag("retry_connection_button")) {
+                                    Icon(Icons.Filled.Refresh, contentDescription = null)
+                                    Text("  Retry Sync")
+                                }
+                            }
+                        }
+                    }
+                }
+                is UiState.Success -> {
+                    val availabilityList = (availabilityState as? UiState.Success)?.data.orEmpty()
+                    val doctorAvailabilityList = (doctorAvailabilityState as? UiState.Success)?.data.orEmpty()
+                    val myBookings = (myAppointmentsState as? UiState.Success)?.data.orEmpty()
+                    val staffBookings = (staffAppointmentsState as? UiState.Success)?.data.orEmpty()
+                    val auditList = (auditLogsState as? UiState.Success)?.data.orEmpty()
+
+                    when (activeRole) {
+                        AppRole.PATIENT -> PatientBookingScreen(
+                            selectedClinic = selectedClinic,
+                            doctors = doctorProfiles.filter { it.active },
+                            doctorDirectoryLoading = doctorsState is UiState.Loading,
+                            doctorDirectoryError = (doctorsState as? UiState.Error)?.message,
+                            onRetryDoctorDirectory = viewModel::retryConnection,
+                            selectedDateKey = selectedDateKey,
+                            doctorAvailabilityPlans = doctorAvailabilityList,
+                            availabilityPlans = availabilityList,
+                            myAppointments = myBookings,
+                            lastBookingOutcome = lastBookingOutcome,
+                            isBusy = isBusy,
+                            strings = strings,
+                            onSelectDate = viewModel::selectDate,
+                            onConfirmBooking = viewModel::confirmOnlineBooking,
+                            onStartNewFamilyBooking = viewModel::startNewFamilyBooking,
+                            onMarkUpiInitiated = viewModel::markUpiInitiated,
+                            onCancelBooking = viewModel::cancelOwnBooking,
+                            onNavigateToAdmin = { viewModel.selectRole(AppRole.ADMIN) },
+                        )
+                        AppRole.DOCTOR -> DoctorDashboardScreen(
+                            clinic = selectedClinic,
+                            currentUserId = currentUserId,
+                            currentUserEmail = currentUserEmail,
+                            hasAdminAccess = hasAdminAccess,
+                            hasDoctorAccess = hasDoctorAccess,
+                            doctors = doctorProfiles,
+                            linkedDoctorProfile = linkedDoctorProfile,
+                            selectedDateKey = selectedDateKey,
+                            allStaffAppointments = staffBookings,
+                            doctorAvailabilityPlans = doctorAvailabilityList,
+                            isBusy = isBusy,
+                            strings = strings,
+                            onSelectDate = viewModel::selectDate,
+                            onStartConsultation = viewModel::startConsultation,
+                            onCompleteConsultation = viewModel::completeConsultation,
+                            onUpdateSessionState = viewModel::updateSessionState,
+                            onMarkAbsent = { c, a, doc -> viewModel.markAbsent(c, a, "DOCTOR", doc) },
+                            onMarkAbsentReturned = { c, a -> viewModel.markAbsentReturned(c, a, "DOCTOR") },
+                            onToggleEmergency = viewModel::toggleEmergency,
+                            onUpdateDoctorLocation = viewModel::updateDoctorLocation,
+                            onSaveDoctorAvailabilityPlan = viewModel::saveDoctorAvailabilityPlan,
+                            onResetDoctorAvailabilityPlan = viewModel::resetDoctorAvailabilityPlan,
+                            onNavigateToAdmin = { viewModel.selectRole(AppRole.ADMIN) },
+                        )
+                        AppRole.RECEPTIONIST -> ReceptionistScreen(
+                            clinic = selectedClinic,
+                            currentUserId = currentUserId,
+                            currentUserEmail = currentUserEmail,
+                            hasReceptionAccess = hasReceptionAccess,
+                            selectedDateKey = selectedDateKey,
+                            allStaffAppointments = staffBookings,
+                            doctorAvailabilityPlans = doctorAvailabilityList,
+                            availabilityPlans = availabilityList,
+                            auditLogs = auditList,
+                            doctors = doctorProfiles,
+                            isBusy = isBusy,
+                            strings = strings,
+                            onSelectDate = viewModel::selectDate,
+                            onRegisterWalkIn = { clinic, date, name, mobile, village, own, method, verified, amt, oType, oReason, doctorId ->
+                                viewModel.registerWalkIn(
+                                    clinic, date, name, mobile, village, own, method, verified, amt, oType, oReason,
+                                    doctorId = doctorId,
+                                )
+                            },
+                            onVerifyArrivalAndPayment = viewModel::verifyArrivalAndPayment,
+                            onReassignAppointment = viewModel::reassignAppointment,
+                            onMarkAbsent = { c, a -> viewModel.markAbsent(c, a, "RECEPTIONIST") },
+                            onMarkReturned = { c, a -> viewModel.markAbsentReturned(c, a, "RECEPTIONIST") },
+                            onCloseDailyRegister = viewModel::closeDailyRegister,
+                            onNavigateToAdmin = { viewModel.selectRole(AppRole.ADMIN) },
+                        )
+                        AppRole.ADMIN -> ClinicAdminScreen(
+                            selectedClinic = selectedClinic,
+                            currentUserId = currentUserId,
+                            currentUserEmail = currentUserEmail,
+                            hasAdminAccess = hasAdminAccess,
+                            isBusy = isBusy,
+                            strings = strings,
+                            licenceType = licenceDetails?.licenseType,
+                            licenceExpiryDisplay = licenceExpiryDisplay,
+                            licenceDaysRemaining = licenceDaysLeft,
+                            doctors = doctorProfiles,
+                            doctorAvailabilityPlans = doctorAvailabilityList,
+                            receptionists = receptionistProfiles,
+                            appointments = staffBookings,
+                            onCreateClinic = { clinicName, townOrCity, doctorName, specialization, upiId, upiPayeeName, upiQrImageData, logoImageData, address, contactNumber, whatsappNumber, email, workingDays, workingHours, clinicInfo, minAdvanceInr, dailyCapacity, sundayClosed, doctorDesignation, doctorQualification ->
+                                viewModel.createClinic(
+                                    clinicName = clinicName,
+                                    townOrCity = townOrCity,
+                                    doctorName = doctorName,
+                                    doctorSpecialization = specialization,
+                                    upiId = upiId,
+                                    upiPayeeName = upiPayeeName,
+                                    upiQrImageData = upiQrImageData,
+                                    logoImageData = logoImageData,
+                                    address = address,
+                                    contactNumber = contactNumber,
+                                    whatsappNumber = whatsappNumber,
+                                    email = email,
+                                    workingDays = workingDays,
+                                    workingHours = workingHours,
+                                    clinicInfo = clinicInfo,
+                                    minAdvanceInr = minAdvanceInr,
+                                    dailyCapacity = dailyCapacity,
+                                    sundayClosed = sundayClosed,
+                                    doctorDesignation = doctorDesignation,
+                                    doctorQualification = doctorQualification,
+                                )
+                            },
+                            onUpdateClinic = viewModel::updateClinicSettings,
+                            onSaveDoctor = { doctor -> selectedClinic?.let { viewModel.saveDoctor(it.id, doctor) } },
+                            onSetDoctorActive = { doctorId, active -> selectedClinic?.let { viewModel.setDoctorActive(it.id, doctorId, active) } },
+                            onUpdateDoctorLocation = viewModel::updateDoctorLocation,
+                            onSaveDoctorAvailabilityPlan = viewModel::saveDoctorAvailabilityPlan,
+                            onResetDoctorAvailabilityPlan = viewModel::resetDoctorAvailabilityPlan,
+                            onSaveReceptionist = { rec -> selectedClinic?.let { viewModel.saveReceptionist(it.id, rec) } },
+                            onSetReceptionistActive = { recId, active -> selectedClinic?.let { viewModel.setReceptionistActive(it.id, recId, active) } },
+                            onReassignAppointment = { appointment, doctorId, date, reason ->
+                                selectedClinic?.let { viewModel.reassignAppointment(it, appointment, doctorId, date, reason) }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private data class SyncStripStyle(
+    val bg: Color,
+    val fg: Color,
+    val icon: ImageVector,
+    val label: String,
+)

@@ -1,0 +1,119 @@
+import { SignJWT, importPKCS8 } from "jose";
+
+let cachedAccessToken = null;
+let cachedExpiry = 0;
+
+export function decodeFirestoreValue(value) {
+  if (!value || typeof value !== "object") return null;
+  if ("stringValue" in value) return value.stringValue;
+  if ("integerValue" in value) return Number(value.integerValue);
+  if ("doubleValue" in value) return value.doubleValue;
+  if ("booleanValue" in value) return value.booleanValue;
+  if ("timestampValue" in value) return value.timestampValue;
+  if ("nullValue" in value) return null;
+  if ("arrayValue" in value) return (value.arrayValue.values || []).map(decodeFirestoreValue);
+  if ("mapValue" in value) return decodeFirestoreFields(value.mapValue.fields || {});
+  return null;
+}
+
+export function decodeFirestoreFields(fields = {}) {
+  return Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, decodeFirestoreValue(value)]));
+}
+
+async function accessToken(env) {
+  const now = Math.floor(Date.now() / 1000);
+  if (cachedAccessToken && cachedExpiry > now + 60) return cachedAccessToken;
+  let account;
+  try { account = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON || ""); }
+  catch { throw new Error("SERVICE_ACCOUNT_NOT_CONFIGURED"); }
+  if (!account.client_email || !account.private_key || !account.token_uri) throw new Error("SERVICE_ACCOUNT_NOT_CONFIGURED");
+  const key = await importPKCS8(account.private_key, "RS256");
+  const assertion = await new SignJWT({ scope: "https://www.googleapis.com/auth/datastore" })
+    .setProtectedHeader({ alg: "RS256", typ: "JWT" })
+    .setIssuer(account.client_email).setSubject(account.client_email)
+    .setAudience(account.token_uri).setIssuedAt(now).setExpirationTime(now + 3600).sign(key);
+  const response = await fetch(account.token_uri, {
+    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion })
+  });
+  if (!response.ok) throw new Error("SERVICE_ACCOUNT_TOKEN_FAILED");
+  const result = await response.json();
+  if (typeof result.access_token !== "string" || !Number.isFinite(result.expires_in)) throw new Error("SERVICE_ACCOUNT_TOKEN_FAILED");
+  cachedAccessToken = result.access_token;
+  cachedExpiry = now + result.expires_in;
+  return cachedAccessToken;
+}
+
+export async function firestoreRequest(env, path, init = {}) {
+  const database = env.FIRESTORE_DATABASE_ID;
+  const project = env.CLINIC_PROJECT_ID;
+  if (!database || !project || !/^[-A-Za-z0-9_]+$/.test(database)) throw new Error("FIRESTORE_NOT_CONFIGURED");
+  const token = await accessToken(env);
+  const suffix = path.startsWith(":") ? path : "/" + path;
+  const url = "https://firestore.googleapis.com/v1/projects/" + encodeURIComponent(project) +
+    "/databases/" + encodeURIComponent(database) + "/documents" + suffix;
+  const response = await fetch(url, {
+    ...init, headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", ...(init.headers || {}) }
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error("FIRESTORE_REQUEST_FAILED");
+  if (response.status === 204) return {};
+  return response.json();
+}
+
+export async function getClinic(env, clinicId) {
+  const doc = await firestoreRequest(env, "clinics/" + encodeURIComponent(clinicId));
+  if (!doc) return null;
+  return { id: clinicId, ...decodeFirestoreFields(doc.fields || {}) };
+}
+
+export async function listActiveClinics(env) {
+  const result = await firestoreRequest(env, "clinics?pageSize=100");
+  return (result?.documents || []).map(doc => ({
+    id: doc.name.split("/").pop(), ...decodeFirestoreFields(doc.fields || {})
+  })).filter(clinic => clinic.active === true);
+}
+
+export async function getClinicSubdocument(env, clinicId, collection, documentId) {
+  const doc = await firestoreRequest(env, "clinics/" + encodeURIComponent(clinicId) + "/" +
+    collection + "/" + encodeURIComponent(documentId));
+  return doc ? decodeFirestoreFields(doc.fields || {}) : null;
+}
+
+
+export async function listClinicDoctors(env, clinicId) {
+  const result = await firestoreRequest(env, "clinics/" + encodeURIComponent(clinicId) + "/doctors?pageSize=100");
+  const doctors = (result?.documents || []).map(doc => ({ id: doc.name.split("/").pop(), ...decodeFirestoreFields(doc.fields || {}) }));
+  const activeDoctors = doctors.filter(doctor => doctor.active === true);
+  const clinic = await getClinic(env, clinicId);
+  if (clinic?.doctorName && !doctors.some(doctor => doctor.id === "legacy-primary")) {
+    activeDoctors.push({ id:"legacy-primary", doctorId:"legacy-primary", clinicId, name:clinic.doctorName,
+      specialization:clinic.doctorSpecialization || "", active:true, legacy:true });
+  }
+  return activeDoctors;
+}
+export async function listAllClinicDoctorsRaw(env, clinicId) {
+  const result = await firestoreRequest(env, "clinics/" + encodeURIComponent(clinicId) + "/doctors?pageSize=100");
+  return (result?.documents || []).map(doc => ({ id: doc.name.split("/").pop(), ...decodeFirestoreFields(doc.fields || {}) }));
+}
+export async function listAllClinicReceptionistsRaw(env, clinicId) {
+  const result = await firestoreRequest(env, "clinics/" + encodeURIComponent(clinicId) + "/receptionists?pageSize=100");
+  return (result?.documents || []).map(doc => ({ id: doc.name.split("/").pop(), ...decodeFirestoreFields(doc.fields || {}) }));
+}
+export async function patchFirestoreDocument(env, path, fieldsObj, fieldPaths) {
+  const params = fieldPaths.map(p => "updateMask.fieldPaths=" + encodeURIComponent(p)).join("&");
+  return firestoreRequest(env, path + "?" + params, {
+    method: "PATCH",
+    body: JSON.stringify({ fields: fieldsObj })
+  });
+}
+export async function getClinicDoctor(env, clinicId, doctorId) {
+  const doc = await firestoreRequest(env, "clinics/" + encodeURIComponent(clinicId) + "/doctors/" + encodeURIComponent(doctorId));
+  if (doc) return { id:doctorId, ...decodeFirestoreFields(doc.fields || {}) };
+  if (doctorId === "legacy-primary") {
+    const clinic = await getClinic(env, clinicId);
+    return clinic?.doctorName ? { id:doctorId, doctorId:"legacy-primary", clinicId, name:clinic.doctorName,
+      specialization:clinic.doctorSpecialization || "", active:true, legacy:true } : null;
+  }
+  return null;
+}
