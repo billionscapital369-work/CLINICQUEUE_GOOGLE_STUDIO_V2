@@ -482,6 +482,20 @@ class ClinicViewModel(
         }
     }
 
+    fun removeDoctor(clinicId: String, doctorId: String) {
+        if (_isBusy.value) return
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = repository.removeDoctor(clinicId, doctorId)
+            _isBusy.value = false
+            result.onSuccess {
+                emitFeedback("Doctor removed. Doctor number is now available for reuse.", isError = false)
+            }.onFailure {
+                emitFeedback(it.message ?: "Unable to remove doctor.", isError = true)
+            }
+        }
+    }
+
     fun saveReceptionist(clinicId: String, receptionist: ReceptionistProfile) {
         if (_isBusy.value) return
         viewModelScope.launch {
@@ -501,6 +515,50 @@ class ClinicViewModel(
             _isBusy.value = false
             result.onSuccess { emitFeedback(if (active) "Receptionist activated." else "Receptionist deactivated.", isError = false) }
                 .onFailure { emitFeedback(it.message ?: "Unable to update receptionist.", isError = true) }
+        }
+    }
+
+    fun updateClinicDrive(clinic: Clinic, connected: Boolean, email: String, folderName: String, autoBackup: Boolean) {
+        if (_isBusy.value) return
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = repository.updateClinicDriveSettings(clinic.id, connected, email, folderName, autoBackup)
+            _isBusy.value = false
+            result.onSuccess { emitFeedback("Google Drive configuration updated.", isError = false) }
+                .onFailure { emitFeedback(it.message ?: "Unable to update Google Drive settings.", isError = true) }
+        }
+    }
+
+    fun updateWhatsAppSettings(clinic: Clinic, enabled: Boolean, apiKey: String) {
+        if (_isBusy.value) return
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = repository.updateWhatsAppSettings(clinic.id, enabled, apiKey)
+            _isBusy.value = false
+            result.onSuccess { emitFeedback("WhatsApp settings updated.", isError = false) }
+                .onFailure { emitFeedback(it.message ?: "Unable to update WhatsApp settings.", isError = true) }
+        }
+    }
+
+    fun updateVoiceAlerts(clinic: Clinic, enabled: Boolean) {
+        if (_isBusy.value) return
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = repository.updateVoiceAlertsSettings(clinic.id, enabled)
+            _isBusy.value = false
+            result.onSuccess { emitFeedback("Kannada voice readiness alerts ${if (enabled) "enabled" else "disabled"}.", isError = false) }
+                .onFailure { emitFeedback(it.message ?: "Unable to update voice alerts.", isError = true) }
+        }
+    }
+
+    fun sendCampaign(clinic: Clinic, type: String, title: String, message: String) {
+        if (_isBusy.value) return
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = repository.sendCampaign(clinic.id, type, title, message)
+            _isBusy.value = false
+            result.onSuccess { emitFeedback("Campaign sent successfully.", isError = false) }
+                .onFailure { emitFeedback(it.message ?: "Unable to send campaign.", isError = true) }
         }
     }
 

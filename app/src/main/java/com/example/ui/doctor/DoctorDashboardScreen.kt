@@ -262,7 +262,7 @@ fun DoctorDashboardScreen(
                                     FilterChip(
                                         selected = activeDoctor?.id == doc.id,
                                         onClick = { selectedDoctorId = doc.id },
-                                        label = { Text("${doc.displayCode()} ${doc.name}") },
+                                        label = { Text("${doc.displayCode()} ${strings.name(doc.name)}") },
                                     )
                                 }
                             }
@@ -275,7 +275,7 @@ fun DoctorDashboardScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = activeDoctor?.name ?: clinic.doctorName,
+                                    text = strings.name(activeDoctor?.name ?: clinic.doctorName),
                                     style = MaterialTheme.typography.headlineMedium,
                                 )
                                 Text(
@@ -328,12 +328,12 @@ fun DoctorDashboardScreen(
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
                             text = when (sessionStatus) {
-                                ConsultationStatus.IN_PROGRESS -> if (currentInChamber != null) {
-                                    "In Chamber: ${currentInChamber.queueLabel()} — ${currentInChamber.patientName}"
-                                } else strings.consultationInProgressNoPatient
-                                ConsultationStatus.PAUSED -> strings.consultationPaused
-                                ConsultationStatus.FINISHED -> strings.consultationFinished
-                                ConsultationStatus.NOT_STARTED -> strings.consultationNotStarted
+                                 ConsultationStatus.IN_PROGRESS -> if (currentInChamber != null) {
+                                     "In Chamber: ${currentInChamber.queueLabel()} — ${strings.name(currentInChamber.patientName)}"
+                                 } else strings.consultationInProgressNoPatient
+                                 ConsultationStatus.PAUSED -> strings.consultationPaused
+                                 ConsultationStatus.FINISHED -> strings.consultationFinished
+                                 ConsultationStatus.NOT_STARTED -> strings.consultationNotStarted
                             },
                             style = MaterialTheme.typography.titleLarge,
                             color = StatusConsultationActive,
@@ -395,7 +395,7 @@ fun DoctorDashboardScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            nextEligible.patientName,
+                                            strings.name(nextEligible.patientName),
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier.weight(1f),
@@ -418,7 +418,7 @@ fun DoctorDashboardScreen(
                             ) {
                                 Icon(Icons.Filled.MedicalServices, contentDescription = null)
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("${strings.startNextConsultation}: ${nextEligible.queueLabel()} (${nextEligible.patientName})")
+                                Text("${strings.startNextConsultation}: ${nextEligible.queueLabel()} (${strings.name(nextEligible.patientName)})")
                             }
                         }
 
@@ -554,7 +554,7 @@ fun DoctorDashboardScreen(
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Icon(Icons.Filled.CalendarMonth, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                Text("${strings.futureAvailabilityTitle} (${activeDoctor.name})", style = MaterialTheme.typography.titleLarge)
+                                Text("${strings.futureAvailabilityTitle} (${strings.name(activeDoctor.name)})", style = MaterialTheme.typography.titleLarge)
                             }
                             Text(
                                 "Date-specific schedules apply only to the chosen date range and never overwrite today's live status.",
@@ -773,7 +773,7 @@ private fun DoctorQueuePatientCard(
             }
 
             Text(
-                text = "${appointment.patientName} (${appointment.bookingSource})",
+                text = "${strings.name(appointment.patientName)} (${appointment.bookingSource})",
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(

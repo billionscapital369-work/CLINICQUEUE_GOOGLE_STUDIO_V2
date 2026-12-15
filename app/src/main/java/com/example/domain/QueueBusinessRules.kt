@@ -116,11 +116,25 @@ object QueueBusinessRules {
     }
 
     fun generateNextDoctorId(existingDoctors: List<DoctorProfile>): String {
-        val maxNum = existingDoctors.mapNotNull { doc ->
+        val usedNumbers = existingDoctors.mapNotNull { doc ->
             val raw = doc.doctorId.ifBlank { doc.id }
-            Regex("^DR(\\d+)$", RegexOption.IGNORE_CASE).matchEntire(raw)?.groupValues?.get(1)?.toIntOrNull()
-        }.maxOrNull() ?: 0
-        return "DR" + (maxNum + 1).toString().padStart(3, '0')
+            Regex("""^DR0*(\d+)$""", RegexOption.IGNORE_CASE).matchEntire(raw)?.groupValues?.get(1)?.toIntOrNull()
+        }.toSet()
+        var candidate = if (1 in usedNumbers) 2 else 1
+        while (candidate in usedNumbers) {
+            candidate++
+        }
+        return "DR" + candidate.toString().padStart(3, '0')
+    }
+
+    fun sortDoctorsWithDoctor1First(doctors: List<DoctorProfile>): List<DoctorProfile> {
+        return doctors.sortedWith(
+            compareBy<DoctorProfile>(
+                { if (it.isOwnerDoctor() || it.doctorNumber() == 1 || it.displayCode().equals("DR001", ignoreCase = true)) 0 else 1 },
+                { it.doctorNumber() ?: Int.MAX_VALUE },
+                { it.name.lowercase(Locale.US) }
+            )
+        )
     }
 
     fun generateNextReceptionistId(existingReceptionists: List<ReceptionistProfile>): String {

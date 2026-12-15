@@ -142,7 +142,9 @@ fun PatientBookingScreen(
         return
     }
 
-    val activeDoctors = remember(doctors) { doctors.filter { it.active }.sortedBy { it.name.lowercase() } }
+    val activeDoctors = remember(doctors) {
+        QueueBusinessRules.sortDoctorsWithDoctor1First(doctors.filter { it.active })
+    }
     var selectedDoctorId by rememberSaveable(selectedClinic.id, activeDoctors.joinToString("|") { it.id }) {
         mutableStateOf(activeDoctors.firstOrNull()?.id.orEmpty())
     }
@@ -361,13 +363,26 @@ fun PatientBookingScreen(
                                             }
                                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                    Text(doctor.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                                    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(6.dp)) {
-                                                        Text(
-                                                            doctor.displayCode(),
-                                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = TokenMonoFontFamily),
-                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                        )
+                                                    Text(strings.name(doctor.name), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                                    if (doctor.isOwnerDoctor()) {
+                                                        Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(6.dp)) {
+                                                            Text(
+                                                                "Doctor No. 1 • Primary Doctor",
+                                                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = TokenMonoFontFamily),
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = MaterialTheme.colorScheme.onPrimary,
+                                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                            )
+                                                        }
+                                                    } else {
+                                                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(6.dp)) {
+                                                            Text(
+                                                                doctor.displayDoctorNumberLabel(),
+                                                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = TokenMonoFontFamily),
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                            )
+                                                        }
                                                     }
                                                 }
                                                 Text(
@@ -807,9 +822,9 @@ private fun AppointmentConfirmationCard(
 
             Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 InfoRow("Clinic", clinic.clinicName)
-                InfoRow("Doctor", appointment.doctorName.ifBlank { clinic.doctorName })
+                InfoRow("Doctor", strings.name(appointment.doctorName.ifBlank { clinic.doctorName }))
                 if (appointment.doctorSpecialization.isNotBlank()) InfoRow("Speciality", appointment.doctorSpecialization)
-                InfoRow("Patient", appointment.patientName)
+                InfoRow("Patient", strings.name(appointment.patientName))
                 InfoRow("Date", appointment.operatingDate)
                 InfoRow("Village / Town", appointment.villageOrTown)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -869,9 +884,9 @@ private fun PatientBookingHistoryCard(
                 QueueTokenPill(queueLabel = appointment.queueLabel(), isActive = isInChamber)
                 QueueStatusChip(status = appointment.queueStatusEnum(), strings = strings)
             }
-            Text("${appointment.patientName} • ${appointment.operatingDate}", style = MaterialTheme.typography.titleMedium)
+            Text("${strings.name(appointment.patientName)} • ${appointment.operatingDate}", style = MaterialTheme.typography.titleMedium)
             Text(
-                text = "Doctor: ${appointment.doctorName.ifBlank { "Historical / not recorded" }}${appointment.doctorSpecialization.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()}",
+                text = "Doctor: ${strings.name(appointment.doctorName.ifBlank { "Historical / not recorded" })}${appointment.doctorSpecialization.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

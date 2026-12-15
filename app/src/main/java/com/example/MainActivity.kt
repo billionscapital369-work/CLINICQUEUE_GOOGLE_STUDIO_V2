@@ -1,6 +1,7 @@
 package com.example
 
 import android.os.Bundle
+import com.example.util.KannadaVoiceAlertHelper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -676,6 +677,7 @@ private fun AuthenticatedClinicApp(
                     val staffBookings = (staffAppointmentsState as? UiState.Success)?.data.orEmpty()
                     val auditList = (auditLogsState as? UiState.Success)?.data.orEmpty()
 
+                    val currentContext = LocalContext.current
                     when (activeRole) {
                         AppRole.PATIENT -> PatientBookingScreen(
                             selectedClinic = selectedClinic,
@@ -711,7 +713,12 @@ private fun AuthenticatedClinicApp(
                             isBusy = isBusy,
                             strings = strings,
                             onSelectDate = viewModel::selectDate,
-                            onStartConsultation = viewModel::startConsultation,
+                            onStartConsultation = { c, a, prev, doc ->
+                                viewModel.startConsultation(c, a, prev, doc)
+                                if (c.voiceAlertsEnabled) {
+                                    KannadaVoiceAlertHelper.playReadinessAlert(currentContext, "ನಿಮ್ಮ ಸರದಿ ಬಂದಿದೆ, ದಯವಿಟ್ಟು ಸಿದ್ಧರಾಗಿ.")
+                                }
+                            },
                             onCompleteConsultation = viewModel::completeConsultation,
                             onUpdateSessionState = viewModel::updateSessionState,
                             onMarkAbsent = { c, a, doc -> viewModel.markAbsent(c, a, "DOCTOR", doc) },
@@ -789,6 +796,7 @@ private fun AuthenticatedClinicApp(
                             onUpdateClinic = viewModel::updateClinicSettings,
                             onSaveDoctor = { doctor -> selectedClinic?.let { viewModel.saveDoctor(it.id, doctor) } },
                             onSetDoctorActive = { doctorId, active -> selectedClinic?.let { viewModel.setDoctorActive(it.id, doctorId, active) } },
+                            onRemoveDoctor = { doctorId -> selectedClinic?.let { viewModel.removeDoctor(it.id, doctorId) } },
                             onUpdateDoctorLocation = viewModel::updateDoctorLocation,
                             onSaveDoctorAvailabilityPlan = viewModel::saveDoctorAvailabilityPlan,
                             onResetDoctorAvailabilityPlan = viewModel::resetDoctorAvailabilityPlan,
@@ -797,6 +805,10 @@ private fun AuthenticatedClinicApp(
                             onReassignAppointment = { appointment, doctorId, date, reason ->
                                 selectedClinic?.let { viewModel.reassignAppointment(it, appointment, doctorId, date, reason) }
                             },
+                            onUpdateClinicDrive = viewModel::updateClinicDrive,
+                            onUpdateWhatsAppSettings = viewModel::updateWhatsAppSettings,
+                            onUpdateVoiceAlerts = viewModel::updateVoiceAlerts,
+                            onSendCampaign = viewModel::sendCampaign,
                         )
                     }
                 }

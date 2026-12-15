@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.LocalHospital
 import androidx.compose.material.icons.filled.MedicalServices
@@ -104,12 +105,17 @@ fun ClinicAdminScreen(
     ) -> Unit,
     onSaveDoctor: (DoctorProfile) -> Unit,
     onSetDoctorActive: (String, Boolean) -> Unit,
+    onRemoveDoctor: (String) -> Unit,
     onUpdateDoctorLocation: (Clinic, DoctorLocationStatus, DoctorProfile) -> Unit,
     onSaveDoctorAvailabilityPlan: (Clinic, DoctorProfile, String, String, AvailabilityStatus, String, String) -> Unit,
     onResetDoctorAvailabilityPlan: (Clinic, DoctorProfile, List<String>) -> Unit,
     onSaveReceptionist: (ReceptionistProfile) -> Unit,
     onSetReceptionistActive: (String, Boolean) -> Unit,
     onReassignAppointment: (Appointment, String, String, String) -> Unit,
+    onUpdateClinicDrive: (Clinic, Boolean, String, String, Boolean) -> Unit,
+    onUpdateWhatsAppSettings: (Clinic, Boolean, String) -> Unit,
+    onUpdateVoiceAlerts: (Clinic, Boolean) -> Unit,
+    onSendCampaign: (Clinic, String, String, String) -> Unit,
 ) {
     val createNewMode = selectedClinic == null
     val canEditSelected = createNewMode || hasAdminAccess
@@ -154,6 +160,13 @@ fun ClinicAdminScreen(
                         label = { Text("Reception (${receptionists.size})") },
                         modifier = Modifier.testTag("admin_tab_receptionists"),
                     )
+                    FilterChip(
+                        selected = adminSection == 4,
+                        onClick = { adminSection = 4 },
+                        leadingIcon = { Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        label = { Text("Outreach & Drive") },
+                        modifier = Modifier.testTag("admin_tab_outreach"),
+                    )
                 }
             }
 
@@ -193,10 +206,12 @@ fun ClinicAdminScreen(
                         AdminDoctorsSectionCard(
                             selectedClinic = selectedClinic,
                             doctors = doctors,
+                            appointments = appointments,
                             canEditSelected = canEditSelected,
                             isBusy = isBusy,
                             onSaveDoctor = onSaveDoctor,
                             onSetDoctorActive = onSetDoctorActive,
+                            onRemoveDoctor = onRemoveDoctor,
                         )
                     }
                     item(key = "doctor_queue_monitor_card") {
@@ -262,6 +277,21 @@ fun ClinicAdminScreen(
                                     recs,
                                 )
                             },
+                        )
+                    }
+                }
+
+                if (!createNewMode && selectedClinic != null && adminSection == 4) {
+                    item(key = "admin_outreach_drive_card") {
+                        AdminOutreachAndDriveSectionCard(
+                            selectedClinic = selectedClinic,
+                            appointments = appointments,
+                            canEditSelected = canEditSelected,
+                            isBusy = isBusy,
+                            onUpdateClinicDrive = onUpdateClinicDrive,
+                            onUpdateWhatsAppSettings = onUpdateWhatsAppSettings,
+                            onUpdateVoiceAlerts = onUpdateVoiceAlerts,
+                            onSendCampaign = onSendCampaign,
                         )
                     }
                 }

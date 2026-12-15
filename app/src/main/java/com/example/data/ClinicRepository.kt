@@ -212,8 +212,8 @@ class ClinicRepository(
                 db.collection("clinics").document(clinicId).collection("doctors")
                     .snapshots()
                     .map { snap ->
-                        snap.toObjects(DoctorProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                            .sortedBy { it.name.lowercase() }
+                        val list = snap.toObjects(DoctorProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        QueueBusinessRules.sortDoctorsWithDoctor1First(list)
                     }
                     .catch { error ->
                         logStreamErrorIfSignedIn(error, uid, OperationType.LIST, path)
@@ -301,7 +301,7 @@ class ClinicRepository(
                     currentAppointmentId = item.optString("currentAppointmentId"),
                     extendedHoursNote = item.optString("extendedHoursNote"),
                 )
-            }.sortedBy { it.name.lowercase() }
+            }.let { QueueBusinessRules.sortDoctorsWithDoctor1First(it) }
         } finally {
             connection.disconnect()
         }
@@ -398,6 +398,47 @@ class ClinicRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun removeDoctor(clinicId: String, doctorId: String): Result<Unit> {
+        val path = "clinics/$clinicId/doctors/$doctorId"
+        return try {
+            requireUserId()
+            require(clinicId.isNotBlank() && doctorId.isNotBlank())
+            require(doctorId != "DR001" && doctorId != "legacy-primary") {
+                "Doctor No. 1 represents the clinic owner and primary doctor and cannot be removed."
+            }
+
+            // Check if this doctor has any upcoming active appointments in queue
+            val activeAppointmentsSnap = db.collection("clinics").document(clinicId)
+                .collection("appointments")
+                .whereEqualTo("doctorId", doctorId)
+                .whereIn("queueStatus", listOf("WAITING", "IN_CONSULTATION"))
+                .limit(5)
+                .get()
+                .await()
+
+            if (!activeAppointmentsSnap.isEmpty) {
+                val activeCount = activeAppointmentsSnap.size()
+                throw IllegalStateException(
+                    "Doctor has $activeCount active patient appointment(s) in queue. Please reassign or conclude their appointments before removing this doctor."
+                )
+            }
+
+            // Remove the doctor document from Firestore (Doctor ID will now be available for reuse)
+            db.collection("clinics").document(clinicId)
+                .collection("doctors").document(doctorId)
+                .delete()
+                .await()
+
+            syncClinicStaffRoster(clinicId)
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
             Result.failure(e)
         }
     }
@@ -732,6 +773,102 @@ class ClinicRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateClinicDriveSettings(
+        clinicId: String,
+        connected: Boolean,
+        email: String,
+        folderName: String,
+        autoBackup: Boolean,
+    ): Result<Unit> {
+        val path = "clinics/$clinicId"
+        return try {
+            requireUserId()
+            db.collection("clinics").document(clinicId).update(
+                mapOf(
+                    "driveConnected" to connected,
+                    "driveAccountEmail" to email,
+                    "driveFolderName" to folderName,
+                    "autoBackupEnabled" to autoBackup,
+                    "driveLastBackupAt" to QueueBusinessRules.todayIstDateKey(),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateWhatsAppSettings(
+        clinicId: String,
+        enabled: Boolean,
+        apiKey: String,
+    ): Result<Unit> {
+        val path = "clinics/$clinicId"
+        return try {
+            requireUserId()
+            db.collection("clinics").document(clinicId).update(
+                mapOf(
+                    "whatsappEnabled" to enabled,
+                    "whatsappApiKey" to apiKey,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateVoiceAlertsSettings(
+        clinicId: String,
+        enabled: Boolean,
+    ): Result<Unit> {
+        val path = "clinics/$clinicId"
+        return try {
+            requireUserId()
+            db.collection("clinics").document(clinicId).update(
+                mapOf(
+                    "voiceAlertsEnabled" to enabled,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun sendCampaign(
+        clinicId: String,
+        type: String,
+        title: String,
+        message: String,
+    ): Result<String> {
+        val path = "clinics/$clinicId/campaigns"
+        return try {
+            requireUserId()
+            val docRef = db.collection("clinics").document(clinicId).collection("campaigns").document()
+            val payload = mapOf(
+                "clinicId" to clinicId,
+                "campaignType" to type,
+                "title" to title,
+                "messageText" to message,
+                "status" to "SENT",
+                "sentAt" to QueueBusinessRules.todayIstDateKey(),
+                "createdAt" to FieldValue.serverTimestamp(),
+            )
+            docRef.set(payload).await()
+            Result.success(docRef.id)
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
             Result.failure(e)
         }
     }

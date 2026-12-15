@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -20,8 +21,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -63,10 +66,12 @@ import kotlinx.coroutines.launch
 internal fun AdminDoctorsSectionCard(
     selectedClinic: Clinic,
     doctors: List<DoctorProfile>,
+    appointments: List<Appointment> = emptyList(),
     canEditSelected: Boolean,
     isBusy: Boolean,
     onSaveDoctor: (DoctorProfile) -> Unit,
     onSetDoctorActive: (String, Boolean) -> Unit,
+    onRemoveDoctor: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -85,6 +90,8 @@ internal fun AdminDoctorsSectionCard(
     var docStartInput by rememberSaveable(selectedClinic.id) { mutableStateOf("09:00") }
     var docEndInput by rememberSaveable(selectedClinic.id) { mutableStateOf("17:00") }
 
+    var doctorPendingRemoval by remember { mutableStateOf<DoctorProfile?>(null) }
+
     val doctorPhotoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
             scope.launch {
@@ -95,6 +102,22 @@ internal fun AdminDoctorsSectionCard(
         }
     }
     val docPhotoPreviewBitmap = remember(docPhotoData) { ImageEncodingHelper.decodeBase64ImageBitmap(docPhotoData) }
+
+    fun populateDoctorForm(doctor: DoctorProfile) {
+        editingDoctorId = doctor.id
+        docNameInput = doctor.name
+        docDesignationInput = doctor.designation.ifBlank { "Consultant" }
+        docSpecInput = doctor.specialization
+        docQualInput = doctor.qualification
+        docContactInput = doctor.contactNumber
+        docEmailInput = doctor.email
+        docUidInput = doctor.uid
+        docDescInput = doctor.description
+        docPhotoData = doctor.photoImageData
+        docDaysInput = doctor.workingDays.toSet()
+        docStartInput = doctor.startTime
+        docEndInput = doctor.endTime
+    }
 
     fun resetDoctorForm() {
         editingDoctorId = ""
@@ -112,6 +135,10 @@ internal fun AdminDoctorsSectionCard(
         docEndInput = "17:00"
     }
 
+    val sortedDoctors = remember(doctors) { QueueBusinessRules.sortDoctorsWithDoctor1First(doctors) }
+    val ownerDoctor = remember(sortedDoctors) { sortedDoctors.firstOrNull { it.isOwnerDoctor() } }
+    val otherDoctors = remember(sortedDoctors) { sortedDoctors.filter { !it.isOwnerDoctor() } }
+
     Card(
         modifier = Modifier.fillMaxWidth().testTag("doctor_directory_card"),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -123,48 +150,115 @@ internal fun AdminDoctorsSectionCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Clinic Doctors", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("Doctor Management", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 TextButton(onClick = { resetDoctorForm() }) { Text("+ Add Doctor") }
             }
             Text(
-                "Each doctor gets a permanent ID (DR001, DR002…). Link a doctor's Firebase UID or Google Email so they only access their own consultation queue.",
+                "Doctor No. 1 is permanently designated for the clinic owner. Additional doctors are sequentially numbered and can be safely removed with doctor numbers reused.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (doctors.isEmpty()) {
-                Text("No doctor profiles added yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            doctors.forEach { doctor ->
+
+            // Section 1: Permanent Doctor No. 1 (Clinic Owner)
+            Text(
+                "Clinic Owner & Primary Doctor (Doctor No. 1)",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+
+            if (ownerDoctor != null) {
                 DoctorDirectoryRow(
-                    doctor = doctor,
+                    doctor = ownerDoctor,
+                    isOwnerDoctor = true,
                     canEditSelected = canEditSelected,
                     isBusy = isBusy,
-                    onToggleActive = { onSetDoctorActive(doctor.id, it) },
-                    onEdit = {
-                        editingDoctorId = doctor.id
-                        docNameInput = doctor.name
-                        docDesignationInput = doctor.designation.ifBlank { "Consultant" }
-                        docSpecInput = doctor.specialization
-                        docQualInput = doctor.qualification
-                        docContactInput = doctor.contactNumber
-                        docEmailInput = doctor.email
-                        docUidInput = doctor.uid
-                        docDescInput = doctor.description
-                        docPhotoData = doctor.photoImageData
-                        docDaysInput = doctor.workingDays.toSet()
-                        docStartInput = doctor.startTime
-                        docEndInput = doctor.endTime
-                    },
+                    onToggleActive = { onSetDoctorActive(ownerDoctor.id, it) },
+                    onEdit = { populateDoctorForm(ownerDoctor) },
+                    onRemove = null,
                 )
+            } else {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text("Doctor No. 1 • Profile Setup", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                        }
+                        Text(
+                            "Doctor No. 1 represents the clinic owner and primary doctor. Tap below to configure your permanent Doctor No. 1 profile.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Button(
+                            onClick = {
+                                editingDoctorId = "DR001"
+                                docNameInput = selectedClinic.doctorName.ifBlank { "Dr. " }
+                                docDesignationInput = "Chief Consultant"
+                                docSpecInput = selectedClinic.doctorSpecialization
+                                docQualInput = ""
+                                docContactInput = selectedClinic.contactNumber
+                                docEmailInput = selectedClinic.email
+                                docUidInput = selectedClinic.ownerUid
+                                docDescInput = ""
+                                docPhotoData = ""
+                                docDaysInput = selectedClinic.workingDays.toSet().ifEmpty { setOf(1, 2, 3, 4, 5, 6) }
+                                docStartInput = "09:00"
+                                docEndInput = "17:00"
+                            },
+                            enabled = canEditSelected && !isBusy,
+                        ) {
+                            Text("Add / Edit Doctor Profile (Doctor No. 1)")
+                        }
+                    }
+                }
+            }
+
+            // Section 2: Other Doctors
+            HorizontalDivider()
+            Text(
+                "Other Clinic Doctors (${otherDoctors.size})",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+            )
+
+            if (otherDoctors.isEmpty()) {
+                Text(
+                    "No additional doctors added yet. Tap \"+ Add Doctor\" below to add more doctors.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                otherDoctors.forEach { doctor ->
+                    DoctorDirectoryRow(
+                        doctor = doctor,
+                        isOwnerDoctor = false,
+                        canEditSelected = canEditSelected,
+                        isBusy = isBusy,
+                        onToggleActive = { onSetDoctorActive(doctor.id, it) },
+                        onEdit = { populateDoctorForm(doctor) },
+                        onRemove = { doctorPendingRemoval = doctor },
+                    )
+                }
             }
 
             HorizontalDivider()
             val nextDocCode = remember(doctors, editingDoctorId) {
-                doctors.firstOrNull { it.id == editingDoctorId }?.displayCode()
-                    ?: QueueBusinessRules.generateNextDoctorId(doctors)
+                if (editingDoctorId.isNotBlank()) {
+                    doctors.firstOrNull { it.id == editingDoctorId }?.displayCode() ?: editingDoctorId
+                } else {
+                    QueueBusinessRules.generateNextDoctorId(doctors)
+                }
             }
+            val isEditingDoctor1 = editingDoctorId == "DR001" || doctors.firstOrNull { it.id == editingDoctorId }?.isOwnerDoctor() == true
+
             Text(
-                text = if (editingDoctorId.isBlank()) "Add Doctor ($nextDocCode)" else "Edit Doctor ($nextDocCode)",
+                text = when {
+                    isEditingDoctor1 -> "Add / Edit Doctor Profile (Doctor No. 1 • DR001)"
+                    editingDoctorId.isNotBlank() -> "Edit Doctor Profile ($nextDocCode)"
+                    else -> "Add New Doctor ($nextDocCode • Lowest Available Number)"
+                },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
@@ -185,21 +279,21 @@ internal fun AdminDoctorsSectionCard(
                     enabled = canEditSelected && !isBusy,
                 ) { Text(if (docPhotoData.isBlank()) "Upload Photo" else "Change Photo") }
                 if (docPhotoData.isNotBlank()) {
-                    TextButton(onClick = { docPhotoData = "" }) { Text("Remove") }
+                    TextButton(onClick = { docPhotoData = "" }) { Text("Remove Photo") }
                 }
             }
 
             OutlinedTextField(value = docNameInput, onValueChange = { docNameInput = it.take(80) }, label = { Text("Doctor Full Name *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = docDesignationInput, onValueChange = { docDesignationInput = it.take(80) }, label = { Text("Designation") }, singleLine = true, modifier = Modifier.weight(1f))
-                OutlinedTextField(value = docQualInput, onValueChange = { docQualInput = it.take(80) }, label = { Text("Qualification") }, singleLine = true, modifier = Modifier.weight(1f))
+                OutlinedTextField(value = docQualInput, onValueChange = { docQualInput = it.take(80) }, label = { Text("Qualification (e.g. MBBS, MD)") }, singleLine = true, modifier = Modifier.weight(1f))
             }
             OutlinedTextField(value = docSpecInput, onValueChange = { docSpecInput = it.take(80) }, label = { Text("Speciality *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = docContactInput, onValueChange = { docContactInput = it.take(20) }, label = { Text("Contact Phone") }, singleLine = true, modifier = Modifier.weight(1f))
                 OutlinedTextField(value = docEmailInput, onValueChange = { docEmailInput = it.trim().take(120) }, label = { Text("Doctor Google Email") }, singleLine = true, modifier = Modifier.weight(1f))
             }
-            OutlinedTextField(value = docUidInput, onValueChange = { docUidInput = it.trim().take(128) }, label = { Text("Doctor Account UID (for individual doctor dashboard access)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = docUidInput, onValueChange = { docUidInput = it.trim().take(128) }, label = { Text("Doctor Account UID (for individual dashboard access)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = docDescInput, onValueChange = { docDescInput = it.take(300) }, label = { Text("Patient-facing Description (optional)") }, minLines = 2, modifier = Modifier.fillMaxWidth())
 
             Text("Working days", style = MaterialTheme.typography.labelLarge)
@@ -222,11 +316,17 @@ internal fun AdminDoctorsSectionCard(
                     enabled = canEditSelected && !isBusy && docNameInput.trim().length >= 2 && docSpecInput.trim().length >= 2 && docDaysInput.isNotEmpty(),
                     onClick = {
                         val existing = doctors.firstOrNull { it.id == editingDoctorId }
+                        val isDoc1 = isEditingDoctor1 || editingDoctorId == "DR001"
+                        val assignedDoctorId = when {
+                            isDoc1 -> "DR001"
+                            existing != null -> existing.doctorId.ifBlank { existing.id }
+                            else -> nextDocCode
+                        }
                         onSaveDoctor(
                             DoctorProfile(
-                                id = editingDoctorId,
+                                id = if (isDoc1) "DR001" else editingDoctorId.ifBlank { assignedDoctorId },
                                 clinicId = selectedClinic.id,
-                                doctorId = existing?.doctorId?.ifBlank { existing.id } ?: "",
+                                doctorId = assignedDoctorId,
                                 uid = docUidInput.trim(),
                                 email = docEmailInput.trim(),
                                 name = docNameInput.trim(),
@@ -257,18 +357,84 @@ internal fun AdminDoctorsSectionCard(
             }
         }
     }
+
+    // Removal confirmation or active-appointments warning dialog
+    doctorPendingRemoval?.let { docToRemove ->
+        val activeQueueCount = appointments.count {
+            it.doctorId == docToRemove.id && it.queueStatusEnum().name in setOf("WAITING", "IN_CONSULTATION")
+        }
+        if (activeQueueCount > 0) {
+            AlertDialog(
+                onDismissRequest = { doctorPendingRemoval = null },
+                title = { Text("Active Appointments in Queue") },
+                text = {
+                    Text(
+                        "Dr. ${docToRemove.name} (${docToRemove.displayCode()}) currently has $activeQueueCount active patient appointment(s) in queue (Waiting / In Consultation).\n\nPlease reassign their appointments to another doctor or conclude them before removing this doctor.",
+                    )
+                },
+                confirmButton = {
+                    Button(onClick = { doctorPendingRemoval = null }) {
+                        Text("OK")
+                    }
+                },
+            )
+        } else {
+            AlertDialog(
+                onDismissRequest = { doctorPendingRemoval = null },
+                title = { Text("Remove ${docToRemove.displayDoctorNumberLabel()}?") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Are you sure you want to remove Dr. ${docToRemove.name} (${docToRemove.displayCode()})?")
+                        Text(
+                            "• Doctor number (${docToRemove.displayCode()}) will be made available for reuse for the next added doctor.\n• Past patient records, daily registers, and historical appointments will remain completely safe in the clinic database.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            val idToDelete = docToRemove.id
+                            doctorPendingRemoval = null
+                            onRemoveDoctor(idToDelete)
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        ),
+                    ) {
+                        Text("Remove Doctor")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { doctorPendingRemoval = null }) {
+                        Text("Cancel")
+                    }
+                },
+            )
+        }
+    }
 }
 
 @Composable
 private fun DoctorDirectoryRow(
     doctor: DoctorProfile,
+    isOwnerDoctor: Boolean,
     canEditSelected: Boolean,
     isBusy: Boolean,
     onToggleActive: (Boolean) -> Unit,
     onEdit: () -> Unit,
+    onRemove: (() -> Unit)? = null,
 ) {
     val thumb = remember(doctor.photoImageData) { ImageEncodingHelper.decodeBase64ImageBitmap(doctor.photoImageData) }
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = if (isOwnerDoctor) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+        ),
+        border = if (isOwnerDoctor) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)) else null,
+    ) {
         Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -276,7 +442,7 @@ private fun DoctorDirectoryRow(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Box(
-                    modifier = Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+                    modifier = Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (thumb != null) {
@@ -286,12 +452,16 @@ private fun DoctorDirectoryRow(
                     }
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Surface(
+                            color = if (isOwnerDoctor) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
+                            shape = RoundedCornerShape(6.dp),
+                        ) {
                             Text(
-                                doctor.displayCode(),
+                                if (isOwnerDoctor) "Doctor No. 1 • Owner" else doctor.displayDoctorNumberLabel(),
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = TokenMonoFontFamily),
                                 fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             )
                         }
@@ -315,8 +485,34 @@ private fun DoctorDirectoryRow(
                 }
                 Switch(checked = doctor.active, onCheckedChange = onToggleActive, enabled = canEditSelected && !isBusy)
             }
-            Text("Deactivating keeps past appointments and audit history intact.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton(enabled = canEditSelected && !isBusy, onClick = onEdit) { Text("Edit Doctor Profile") }
+            if (isOwnerDoctor) {
+                Text(
+                    "Permanent Doctor No. 1 • Protected from deletion and renumbering.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Medium,
+                )
+            } else {
+                Text(
+                    "Deactivating pauses bookings. Removing frees Doctor number for reuse.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(enabled = canEditSelected && !isBusy, onClick = onEdit) {
+                    Text(if (isOwnerDoctor) "Add / Edit Doctor Profile" else "Edit Profile")
+                }
+                if (onRemove != null) {
+                    TextButton(
+                        enabled = canEditSelected && !isBusy,
+                        onClick = onRemove,
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) {
+                        Text("Remove Doctor")
+                    }
+                }
+            }
         }
     }
 }

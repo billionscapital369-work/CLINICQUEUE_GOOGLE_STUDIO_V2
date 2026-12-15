@@ -5,6 +5,7 @@ import com.example.domain.AvailabilityStatus
 import com.example.domain.DoctorLocationStatus
 
 data class LocalizedStrings(
+    val language: AppLanguage,
     val appTitle: String,
     val appSubtitle: String,
     val signInTitle: String,
@@ -107,6 +108,8 @@ data class LocalizedStrings(
     val saveClinicBtn: String,
     val createClinicBtn: String,
 ) {
+    fun name(raw: String): String = TransliterationHelper.transliterate(raw, language)
+
     fun locationLabel(status: DoctorLocationStatus): String = when (status) {
         DoctorLocationStatus.IN_CLINIC -> doctorInClinic
         DoctorLocationStatus.IN_TOWN -> doctorInTown
@@ -135,9 +138,11 @@ object AppStrings {
         AppLanguage.ENGLISH -> english
         AppLanguage.KANNADA -> kannada
         AppLanguage.HINDI -> hindi
+        AppLanguage.MARATHI -> marathi
     }
 
     private val english = LocalizedStrings(
+        language = AppLanguage.ENGLISH,
         appTitle = "ClinicQueue",
         appSubtitle = "Unified Live Clinic Queue",
         signInTitle = "Simple, Live Clinic Appointments",
@@ -242,6 +247,7 @@ object AppStrings {
     )
 
     private val kannada = LocalizedStrings(
+        language = AppLanguage.KANNADA,
         appTitle = "ClinicQueue",
         appSubtitle = "ಏಕೀಕೃತ ಲೈವ್ ಕ್ಲಿನಿಕ್ ಕ್ಯೂ",
         signInTitle = "ಸರಳ, ಲೈವ್ ವೈದ್ಯರ ಅಪಾಯಿಂಟ್‌ಮೆಂಟ್",
@@ -346,6 +352,7 @@ object AppStrings {
     )
 
     private val hindi = LocalizedStrings(
+        language = AppLanguage.HINDI,
         appTitle = "ClinicQueue",
         appSubtitle = "एकीकृत लाइव क्लिनिक कतार",
         signInTitle = "सरल, लाइव डॉक्टर अपॉइंटमेंट",
@@ -397,8 +404,8 @@ object AppStrings {
         paymentSeparateNotice = "UPI खोलने से भुगतान सत्यापित नहीं होता। आपका कतार नंबर तुरंत जारी होगा और भुगतान रिसेप्शन पर सत्यापित किया जाएगा।",
         confirmBookingBtn = "बुकिंग पुष्टि करें और कतार नंबर पाएं",
         bookingConfirmedBanner = "सर्वर द्वारा कतार नंबर जारी किया गया",
-        duplicateReusedNotice = "मौजूदा बुकिंग मिल गई — वही कतार नंबर फिर से उपयोग किया गया।",
-        showQrAtClinicInstruction = "क्लिनिक रिसेप्शन पर यह QR कोड या कतार नंबर दिखाएं।",
+        duplicateReusedNotice = "मौजूदा बुकिंग मिल गई — वही कतार नंबर फिर से उपयोग किया गया.",
+        showQrAtClinicInstruction = "क्लिनिक रिसेप्शन पर यह QR कोड या कतार नंबर दिखाएं.",
         queueNumberLabel = "कतार नंबर",
         bookingRefLabel = "बुकिंग संदर्भ",
         paymentStatusLabel = "भुगतान स्थिति",
@@ -447,5 +454,110 @@ object AppStrings {
         clinicSettingsTitle = "क्लिनिक और स्टाफ सेटिंग्स",
         saveClinicBtn = "परिवर्तन सहेजें",
         createClinicBtn = "क्लिनिक पंजीकृत करें",
+    )
+
+    private val marathi = LocalizedStrings(
+        language = AppLanguage.MARATHI,
+        appTitle = "ClinicQueue",
+        appSubtitle = "एकात्मिक लाईव्ह क्लिनिक रांग",
+        signInTitle = "सोपे, लाईव्ह डॉक्टर अपॉइंटमेंट",
+        signInBody = "अपॉइंटमेंट बुक करण्यासाठी, डॉक्टरांची लाईव्ह स्थिती पाहण्यासाठी किंवा क्लिनिक रांग व्यवस्थापित करण्यासाठी Google सह साइन इन करा.",
+        signInWithGoogle = "Google सह साइन इन करा",
+        signOut = "साइन आउट",
+        navPatient = "रुग्ण",
+        navDoctor = "डॉक्टर",
+        navReception = "रिसेप्शन",
+        navAdmin = "प्रशासन",
+        step1Clinic = "१. क्लिनिक तपशील",
+        step2DoctorStatus = "२. डॉक्टरांची लाईव्ह स्थिती",
+        step3ChooseDate = "३. अपॉइंटमेंटची तारीख निवडा",
+        step4PatientDetails = "४. रुग्णाचा तपशील",
+        step5AdvancePayment = "५. किमान आगाऊ पेमेंट",
+        step6UpiQrPayment = "६. क्लिनिक UPI QR पेमेंट",
+        step7ConfirmBooking = "७. बुकिंग निश्चित करा",
+        step8ConfirmationTitle = "अपॉइंटमेंट निश्चित झाली",
+        step9NewFamilyBooking = "नवीन रुग्ण बुकिंग",
+        step10LiveQueue = "लाईव्ह रांग आणि माझी बुकिंग्स",
+        doctorInClinic = "क्लिनिकमध्ये उपलब्ध",
+        doctorInTown = "डॉक्टर शहरात आहेत",
+        doctorAvailableForBookings = "बुकिंगसाठी उपलब्ध",
+        doctorOutOfTown = "डॉक्टर शहराबाहेर आहेत",
+        doctorUnavailable = "डॉक्टर उपलब्ध नाहीत",
+        doctorOnLeave = "डॉक्टर रजेवर आहेत",
+        doctorTemporarilyUnavailable = "तात्पुरते अनुपलब्ध",
+        availabilityNotUpdated = "उपलब्धता अजून अपडेट केलेली नाही",
+        hospitalClosed = "क्लिनिक बंद आहे",
+        consultationNotStarted = "तपासणी अजून सुरू झालेली नाही.",
+        consultationInProgressWithChamber = { q -> "तपासणी सुरू आहे — कॅमेऱ्यातील रुग्ण: Q-$q" },
+        consultationInProgressNoPatient = "तपासणी सुरू आहे",
+        consultationPaused = "तपासणी विश्रांतीवर आहे",
+        consultationFinished = "आजची तपासणी पूर्ण झाली",
+        outOfTownForDateWarning = "या तारखेला डॉक्टर शहराबाहेर आहेत. कृपया दुसरी तारीख निवडा.",
+        doctorUnavailableForDateWarning = "या तारखेला डॉक्टर उपलब्ध नाहीत. कृपया दुसरी तारीख निवडा.",
+        doctorExpectedBackOn = { d -> "डॉक्टर $d रोजी परत येण्याची अपेक्षा आहे." },
+        sundayClosedNotice = "रविवारी क्लिनिक बंद असते. कृपया दुसरी तारीख निवडा.",
+        capacityFullNotice = "या तारखेची मर्यादा पूर्ण झाली आहे. कृपया दुसरी तारीख निवडा किंवा रिसेप्शनशी संपर्क साधा.",
+        patientFullName = "रुग्णाचे पूर्ण नाव",
+        mobileNumberLabel = "१० अंकी मोबाईल नंबर",
+        villageTownLabel = "गाव / शहर / ठिकाण",
+        mobileOwnershipLabel = "मोबाईल मालकी",
+        patientsOwnMobile = "रुग्णाचा स्वतःचा मोबाईल",
+        familyMembersMobile = "कुटुंबातील सदस्याचा मोबाईल",
+        minimumAdvanceLabel = "निश्चित किमान आगाऊ रक्कम",
+        upiTapInstruction = "UPI ॲप उघडण्यासाठी QR कोडवर टॅप करा, किंवा इतर फोनवरून स्कॅन करा.",
+        openUpiApp = "UPI ॲपद्वारे पेमेंट करा",
+        paymentSeparateNotice = "UPI उघडल्याने पेमेंट त्वरित सत्यापित होत नाही. तुमचा रांग टोकन ताबडतोब दिला जातो आणि पेमेंट रिसेप्शनवर तपासले जाते.",
+        confirmBookingBtn = "बुकिंग निश्चित करा आणि रांग टोकन मिळवा",
+        bookingConfirmedBanner = "सर्व्हरद्वारे रांग टोकन जारी केले",
+        duplicateReusedNotice = "आधीच नोंदणीकृत बुकिंग आढळली — तोच रांग क्रमांक पुन्हा वापरला.",
+        showQrAtClinicInstruction = "क्लिनिक रिसेप्शनवर हा QR कोड किंवा रांग क्रमांक दाखवा.",
+        queueNumberLabel = "रांग क्रमांक",
+        bookingRefLabel = "बुकिंग संदर्भ",
+        paymentStatusLabel = "पेमेंट स्थिती",
+        statusWaiting = "प्रतीक्षेत",
+        statusInConsultation = "तपासणी सुरू",
+        statusCompleted = "पूर्ण झाले",
+        statusAbsent = "गैरहजर",
+        statusCancelled = "रद्द केले",
+        payPending = "पडताळणी प्रलंबित",
+        payInitiated = "UPI उघडले (रिसेप्शन पडताळणी बाकी)",
+        payVerified = "क्लिनिकने पडताळले",
+        payNotReceived = "प्राप्त झाले नाही",
+        payRefunded = "परतावा केला",
+        payReversed = "रद्द/परत केले",
+        noClinicsYetTitle = "तुमचे क्लिनिक सेट करा",
+        noClinicsYetBody = "लोगो, संपर्काची माहिती, कामाची वेळ, UPI आणि पहिल्या डॉक्टरसह तुमचे क्लिनिक नोंदणी करा.",
+        registerFirstClinicBtn = "क्लिनिक सेट करा",
+        startNextConsultation = "पुढील रुग्ण सुरू करा",
+        pauseConsultation = "विश्रांती / थांबा",
+        resumeConsultation = "पुन्हा सुरू करा",
+        completeConsultation = "सध्याची तपासणी पूर्ण करा",
+        finishSession = "दिवस समाप्त करा",
+        markAbsent = "गैरहजर दाखवा",
+        markReturned = "परत आले",
+        extendHours = "वेळ वाढवा",
+        emergencyBadge = "तातडीचे",
+        activeQueueTitle = "सक्रिय डॉक्टर रांग",
+        noActivePatients = "रांगेत कोणताही सक्रिय रुग्ण प्रतीक्षेत नाही.",
+        futureAvailabilityTitle = "भविष्यातील उपलब्धता योजना",
+        startDateLabel = "प्रारंभ तारीख (YYYY-MM-DD)",
+        endDateLabel = "अंतिम तारीख (YYYY-MM-DD)",
+        returnDateLabel = "परत येण्याची संभाव्य तारीख (पर्यायी)",
+        saveAvailabilityPlan = "उपलब्धता योजना सेव्ह करा",
+        resetAvailabilityPlan = "उपलब्धता योजना रीसेट करा",
+        searchPlaceholder = "नाव, मोबाईल, Q-5 किंवा CQ-ref शोधा",
+        registerWalkIn = "वाक-इन नोंदणी",
+        verifyArrivalAndPayment = "आगमन आणि पेमेंट तपासा",
+        dailyRegisterTab = "दैनिक रजिस्टर",
+        liveDeskTab = "लाईव्ह डेस्क",
+        dailyCollectionTab = "एकत्रित संग्रह",
+        auditTrailTab = "ऑडिट लॉग",
+        exportPdfBtn = "PDF सेव्ह करा",
+        sharePdfBtn = "PDF शेअर करा",
+        overrideRequiredTitle = "अधिकृत ओव्हरराईड आवश्यक",
+        overrideReasonHint = "कारण प्रविष्ट करा (किमान ३ अक्षरे)",
+        clinicSettingsTitle = "क्लिनिक आणि स्टाफ सेटिंग्ज",
+        saveClinicBtn = "बदल सेव्ह करा",
+        createClinicBtn = "क्लिनिक नोंदणी पूर्ण करा",
     )
 }

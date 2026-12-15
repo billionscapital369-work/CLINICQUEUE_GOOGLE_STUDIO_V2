@@ -371,7 +371,18 @@ internal fun ClinicProfileAndSetupCard(
             OutlinedTextField(value = clinicInfo, onValueChange = { clinicInfo = it.take(400) }, label = { Text("Clinic Information (shown to patients)") }, minLines = 2, modifier = Modifier.fillMaxWidth())
 
             HorizontalDivider()
-            Text(if (createNewMode) "First Doctor Details (Auto-ID: DR001)" else "Primary Clinic Summary Doctor", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(6.dp)) {
+                    Text(
+                        "Doctor No. 1",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = TokenMonoFontFamily),
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+                Text("Clinic Owner & Primary Doctor (DR001)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            }
             OutlinedTextField(value = doctorName, onValueChange = { doctorName = it.take(80) }, label = { Text("Consulting Doctor Name *") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("admin_doctor_name_input"))
             if (createNewMode) {
                 OutlinedTextField(value = firstDoctorDesignation, onValueChange = { firstDoctorDesignation = it.take(80) }, label = { Text("Designation (e.g. Chief Consultant)") }, singleLine = true, modifier = Modifier.fillMaxWidth())

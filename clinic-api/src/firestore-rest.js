@@ -90,6 +90,14 @@ export async function listClinicDoctors(env, clinicId) {
     activeDoctors.push({ id:"legacy-primary", doctorId:"legacy-primary", clinicId, name:clinic.doctorName,
       specialization:clinic.doctorSpecialization || "", active:true, legacy:true });
   }
+  activeDoctors.sort((a, b) => {
+    const numA = (a.doctorId || a.id || "").match(/^DR0*(\d+)$/i)?.[1];
+    const numB = (b.doctorId || b.id || "").match(/^DR0*(\d+)$/i)?.[1];
+    const valA = numA ? parseInt(numA, 10) : (a.id === "legacy-primary" ? 1 : 999999);
+    const valB = numB ? parseInt(numB, 10) : (b.id === "legacy-primary" ? 1 : 999999);
+    if (valA !== valB) return valA - valB;
+    return (a.doctorId || a.id || "").localeCompare(b.doctorId || b.id || "");
+  });
   return activeDoctors;
 }
 export async function listAllClinicDoctorsRaw(env, clinicId) {

@@ -176,6 +176,19 @@ function formatWorkingDays(days?: number[]): string {
   return [...days].sort((a, b) => a - b).map(d => names[d] || "").filter(Boolean).join(", ");
 }
 
+function sortDoctorsWithDoctor1First(docs: Doctor[]): Doctor[] {
+  return [...docs].sort((a, b) => {
+    const rawA = (a.doctorId || a.id || "").trim();
+    const rawB = (b.doctorId || b.id || "").trim();
+    const numA = rawA.match(/^DR0*(\d+)$/i)?.[1];
+    const numB = rawB.match(/^DR0*(\d+)$/i)?.[1];
+    const valA = numA ? parseInt(numA, 10) : (rawA === "legacy-primary" ? 1 : 999999);
+    const valB = numB ? parseInt(numB, 10) : (rawB === "legacy-primary" ? 1 : 999999);
+    if (valA !== valB) return valA - valB;
+    return rawA.localeCompare(rawB);
+  });
+}
+
 function isDoctorScheduledOnDate(doctor: Doctor | undefined, dateKey: string): boolean {
   if (!doctor || !Array.isArray(doctor.workingDays)) return true;
   if (doctor.workingDays.length === 0) return false;
@@ -468,7 +481,7 @@ export default function App() {
         );
         if (!response.ok) throw new Error("Doctor directory unavailable (" + response.status + ").");
         const data = (await response.json()) as { doctors: Doctor[] };
-        const activeDocs = (data.doctors || []).filter(d => d.active === true);
+        const activeDocs = sortDoctorsWithDoctor1First((data.doctors || []).filter(d => d.active === true));
         if (!disposed) {
           setDoctors(activeDocs);
           setDoctorsLoaded(true);
@@ -490,9 +503,9 @@ export default function App() {
       q,
       snap => {
         if (disposed) return;
-        const rows = snap.docs
-          .map(d => ({ id: d.id, ...(d.data() as Omit<Doctor, "id">) }))
-          .sort((a, b) => (a.doctorId || a.id).localeCompare(b.doctorId || b.id));
+        const rows = sortDoctorsWithDoctor1First(
+          snap.docs.map(d => ({ id: d.id, ...(d.data() as Omit<Doctor, "id">) }))
+        );
         setDoctors(rows);
         setDoctorsLoaded(true);
         setDoctorError("");
@@ -1002,7 +1015,18 @@ export default function App() {
                         <div className="doctor-identity">
                           <div className="doctor-name-row">
                             <strong>{doc.name}</strong>
-                            {doc.doctorId && <span className="code-badge">{doc.doctorId}</span>}
+                            {(doc.doctorId === "DR001" || doc.id === "DR001" || doc.id === "legacy-primary") ? (
+                              <span className="code-badge" style={{ background: "var(--brand)", color: "#fff", fontWeight: 700 }}>
+                                Doctor No. 1 • Primary Doctor
+                              </span>
+                            ) : (
+                              <span className="code-badge">
+                                {(() => {
+                                  const num = (doc.doctorId || doc.id).match(/^DR0*(\d+)$/i)?.[1];
+                                  return num ? `Doctor No. ${parseInt(num, 10)}` : (doc.doctorId || doc.id);
+                                })()}
+                              </span>
+                            )}
                           </div>
                           <p className="doctor-sub">
                             {[doc.designation, doc.specialization, doc.qualification].filter(Boolean).join(" · ") ||

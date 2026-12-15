@@ -17,6 +17,7 @@ enum class AppLanguage(val shortLabel: String) {
     ENGLISH("EN"),
     KANNADA("ಕನ್ನಡ"),
     HINDI("हिन्दी"),
+    MARATHI("मराठी"),
 }
 
 enum class DoctorLocationStatus {
@@ -175,6 +176,14 @@ data class Clinic(
     val currentQueueNumber: Long = 0L,
     val currentAppointmentId: String = "",
     val extendedHoursNote: String = "",
+    val driveConnected: Boolean = false,
+    val driveAccountEmail: String = "",
+    val driveFolderName: String = "",
+    val driveLastBackupAt: String = "",
+    val autoBackupEnabled: Boolean = true,
+    val whatsappEnabled: Boolean = false,
+    val whatsappApiKey: String = "",
+    val voiceAlertsEnabled: Boolean = true,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
 ) {
@@ -340,6 +349,16 @@ data class DoctorProfile(
     fun locationEnum(): DoctorLocationStatus = DoctorLocationStatus.safeParse(currentLocationStatus)
     fun consultationEnum(): ConsultationStatus = ConsultationStatus.safeParse(consultationStatus)
     fun displayCode(): String = doctorId.ifBlank { id }
+    fun doctorNumber(): Int? {
+        val raw = doctorId.ifBlank { id }.trim()
+        val match = Regex("""^DR0*(\d+)$""", RegexOption.IGNORE_CASE).matchEntire(raw)
+        return match?.groupValues?.get(1)?.toIntOrNull()
+    }
+    fun isOwnerDoctor(): Boolean = (doctorNumber() == 1) || (displayCode().equals("DR001", ignoreCase = true))
+    fun displayDoctorNumberLabel(): String {
+        val num = doctorNumber()
+        return if (num != null) "Doctor No. $num" else displayCode()
+    }
 }
 
 @Keep
@@ -393,3 +412,37 @@ data class DailyCollectionSummary(
     val doctorBreakdowns: List<DoctorCollectionBreakdown>,
     val itemizedRecords: List<Appointment>,
 )
+
+@Keep
+@IgnoreExtraProperties
+data class PatientProfileRecord(
+    @DocumentId val id: String = "",
+    val clinicId: String = "",
+    val patientId: String = "",
+    val name: String = "",
+    val mobileNumber: String = "",
+    val village: String = "",
+    val registrationDate: String = "",
+    val lastVisitDate: String = "",
+    val whatsappConsent: Boolean = false,
+    val whatsappConsentDate: String = "",
+    val recordStatus: String = "ACTIVE",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class CampaignRecord(
+    @DocumentId val id: String = "",
+    val clinicId: String = "",
+    val campaignType: String = "APPOINTMENT_REMINDER",
+    val title: String = "",
+    val messageText: String = "",
+    val targetVillage: String = "ALL",
+    val recipientCount: Int = 0,
+    val sentAt: String = "",
+    val status: String = "SENT",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+)
+
