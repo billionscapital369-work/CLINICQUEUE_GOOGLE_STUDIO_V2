@@ -474,13 +474,20 @@ class QueueBusinessRulesTest {
     }
 
     @Test
-    fun idGenerators_createSequentialPermanentDoctorAndReceptionistCodes() {
-        val docs = listOf(
+    fun idGenerators_createSequentialAndReusableDoctorAndPermanentReceptionistCodes() {
+        val docsWithGap = listOf(
             DoctorProfile(id = "legacy-primary", doctorId = "legacy-primary"),
             DoctorProfile(id = "doc_abc", doctorId = "DR001"),
             DoctorProfile(id = "doc_xyz", doctorId = "DR004"),
         )
-        assertEquals("DR005", QueueBusinessRules.generateNextDoctorId(docs))
+        assertEquals("DR002", QueueBusinessRules.generateNextDoctorId(docsWithGap))
+
+        val contiguousDocs = listOf(
+            DoctorProfile(id = "DR001", doctorId = "DR001"),
+            DoctorProfile(id = "DR002", doctorId = "DR002"),
+            DoctorProfile(id = "DR003", doctorId = "DR003"),
+        )
+        assertEquals("DR004", QueueBusinessRules.generateNextDoctorId(contiguousDocs))
 
         val recs = listOf(
             ReceptionistProfile(id = "r1", receptionistId = "REC001"),
@@ -488,4 +495,35 @@ class QueueBusinessRulesTest {
         )
         assertEquals("REC003", QueueBusinessRules.generateNextReceptionistId(recs))
     }
+
+    @Test
+    fun doctorNumberReuse_reusesRemovedNumbersWhilePreservingDeactivatedAndOwnerNumbers() {
+        val owner = DoctorProfile(id = "DR001", doctorId = "DR001", name = "Owner Doc", active = true, isRemoved = false)
+        val dr2Removed = DoctorProfile(id = "DR002", doctorId = "DR002", name = "Left Doc", active = false, isRemoved = true)
+        val dr3Deactivated = DoctorProfile(id = "DR003", doctorId = "DR003", name = "Paused Doc", active = false, isRemoved = false)
+
+        // DR002 was removed -> next allocated ID should recycle DR002, NOT skip to DR004 and NOT take DR003
+        assertEquals("DR002", QueueBusinessRules.generateNextDoctorId(listOf(owner, dr2Removed, dr3Deactivated)))
+
+        // Doctor No. 1 is permanently protected and always sorted first
+        val sorted = QueueBusinessRules.sortDoctorsWithDoctor1First(listOf(dr3Deactivated, owner))
+        assertEquals(listOf("DR001", "DR003"), sorted.map { it.id })
+        assertTrue(owner.isOwnerDoctor())
+        assertFalse(dr3Deactivated.isOwnerDoctor())
+    }
+
+    @Test
+    fun findNextTwoEligiblePatients_selectsTopTwoWaitingByQueuePriority() {
+        val queue = listOf(
+            Appointment(id = "in_chamber", queueNumber = 1, queueStatus = QueueStatus.IN_CONSULTATION.name, patientName = "Current"),
+            Appointment(id = "wait_2", queueNumber = 2, queueStatus = QueueStatus.WAITING.name, patientName = "Wait 2"),
+            Appointment(id = "absent_3", queueNumber = 3, queueStatus = QueueStatus.ABSENT.name, patientName = "Absent"),
+            Appointment(id = "wait_4", queueNumber = 4, queueStatus = QueueStatus.WAITING.name, patientName = "Wait 4"),
+            Appointment(id = "emerg_5", queueNumber = 5, queueStatus = QueueStatus.WAITING.name, emergencyPriority = true, patientName = "Emergency 5"),
+        )
+
+        val nextTwo = QueueBusinessRules.findNextTwoEligiblePatients(queue)
+        assertEquals(listOf("emerg_5", "wait_2"), nextTwo.map { it.id })
+    }
 }
+

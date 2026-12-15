@@ -7,12 +7,15 @@ import com.example.domain.Appointment
 import com.example.domain.BookingSource
 import com.example.domain.Clinic
 import com.example.domain.DoctorProfile
+import com.example.domain.PatientProfileRecord
 import com.example.domain.PaymentMethod
 import com.example.domain.PaymentStatus
 import com.example.domain.QueueBusinessRules
 import com.example.domain.QueueStatus
 import com.example.util.DailyCollectionPdfExporter
+import com.example.util.GoogleDriveService
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -121,5 +124,48 @@ class ExampleRobolectricTest {
         assertTrue(reportData.verifiedModesLine.contains("Cash Verified: INR 300 (1)"))
         assertTrue(reportData.verifiedModesLine.contains("UPI Verified: INR 200 (1)"))
         assertTrue(reportData.refundAndVisitsLine.contains("Refunded / Reversed: INR 150 (1)"))
+    }
+
+    @Test
+    fun driveBackupJson_generationAndValidation_enforcesClinicMetadataAndRejectsInvalid() {
+        val clinic = Clinic(
+            id = "clinic_alpha",
+            clinicName = "Alpha Health Clinic",
+            townOrCity = "Hubballi",
+        )
+        val patients = listOf(
+            PatientProfileRecord(
+                id = "pat_9876543210",
+                clinicId = "clinic_alpha",
+                patientId = "PAT-3210",
+                name = "Ramesh Patil",
+                mobileNumber = "9876543210",
+                village = "Navanagar",
+            )
+        )
+        val appointments = listOf(
+            Appointment(
+                id = "appt_1",
+                clinicId = "clinic_alpha",
+                doctorId = "DR001",
+                queueNumber = 1,
+                bookingRef = "CQ-11223344",
+                patientName = "Ramesh Patil",
+                mobileNumber = "9876543210",
+            )
+        )
+
+        val rawJson = GoogleDriveService.generatePatientDirectoryBackupJson(clinic, patients, appointments)
+        val valid = GoogleDriveService.validateBackupJson(rawJson)
+        assertTrue(valid.isValid)
+        assertEquals("clinic_alpha", valid.clinicId)
+        assertEquals(1, valid.patientCount)
+        assertEquals(1, valid.appointmentCount)
+
+        val emptyBackup = GoogleDriveService.validateBackupJson("""{"clinicId":"clinic_alpha","patients":[],"appointments":[]}""")
+        assertFalse(emptyBackup.isValid)
+
+        val malformed = GoogleDriveService.validateBackupJson("{not-json")
+        assertFalse(malformed.isValid)
     }
 }

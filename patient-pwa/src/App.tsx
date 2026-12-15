@@ -52,6 +52,7 @@ type Doctor = {
   photoImageData?: string;
   description?: string;
   active: boolean;
+  isRemoved?: boolean;
   workingDays?: number[];
   startTime?: string;
   endTime?: string;
@@ -481,7 +482,7 @@ export default function App() {
         );
         if (!response.ok) throw new Error("Doctor directory unavailable (" + response.status + ").");
         const data = (await response.json()) as { doctors: Doctor[] };
-        const activeDocs = sortDoctorsWithDoctor1First((data.doctors || []).filter(d => d.active === true));
+        const activeDocs = sortDoctorsWithDoctor1First((data.doctors || []).filter(d => d.active === true && d.isRemoved !== true));
         if (!disposed) {
           setDoctors(activeDocs);
           setDoctorsLoaded(true);
@@ -504,7 +505,9 @@ export default function App() {
       snap => {
         if (disposed) return;
         const rows = sortDoctorsWithDoctor1First(
-          snap.docs.map(d => ({ id: d.id, ...(d.data() as Omit<Doctor, "id">) }))
+          snap.docs
+            .map(d => ({ id: d.id, ...(d.data() as Omit<Doctor, "id">) }))
+            .filter(d => d.active === true && d.isRemoved !== true)
         );
         setDoctors(rows);
         setDoctorsLoaded(true);

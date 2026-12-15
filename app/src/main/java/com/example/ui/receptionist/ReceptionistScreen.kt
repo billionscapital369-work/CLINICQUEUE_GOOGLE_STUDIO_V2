@@ -161,7 +161,7 @@ fun ReceptionistScreen(
         QueueBusinessRules.searchAppointments(dayAppointments, searchQuery)
     }
 
-    val activeDoctors = remember(doctors) { doctors.filter { it.active } }
+    val activeDoctors = remember(doctors) { doctors.filter { it.active && !it.isRemoved } }
     var walkInDoctorId by rememberSaveable(clinic.id) { mutableStateOf(activeDoctors.firstOrNull()?.id.orEmpty()) }
     LaunchedEffect(activeDoctors, doctorFilter) {
         if (doctorFilter != "ALL" && doctorFilter != "UNASSIGNED" && activeDoctors.any { it.id == doctorFilter }) {
@@ -267,7 +267,7 @@ fun ReceptionistScreen(
                         Text("Filter Queue & Reports by Doctor", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                         Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(selected = doctorFilter == "ALL", onClick = { doctorFilter = "ALL" }, label = { Text("All Doctors") })
-                            doctors.forEach { doctor ->
+                            doctors.filter { !it.isRemoved }.forEach { doctor ->
                                 FilterChip(selected = doctorFilter == doctor.id, onClick = { doctorFilter = doctor.id }, label = { Text("${doctor.displayCode()} ${doctor.name}") })
                             }
                             FilterChip(selected = doctorFilter == "UNASSIGNED", onClick = { doctorFilter = "UNASSIGNED" }, label = { Text("Unassigned") })

@@ -1,11 +1,20 @@
 package com.example
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
-import com.example.util.KannadaVoiceAlertHelper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.example.notification.ClinicQueueFirebaseMessagingService
+import com.example.util.KannadaVoiceAlertHelper
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -77,6 +86,8 @@ import com.example.auth.signOutUser
 import com.example.data.ClinicRepository
 import com.example.domain.AppLanguage
 import com.example.domain.AppRole
+import com.example.domain.QueueBusinessRules
+import com.example.domain.QueueStatus
 import com.example.domain.SyncState
 import com.example.localization.AppStrings
 import com.example.ui.admin.ClinicAdminScreen
@@ -108,6 +119,7 @@ import com.example.domain.LicenceVerificationOutcome
 import com.example.domain.LicenseSessionEvaluator
 import com.example.domain.LicensedSession
 import com.google.firebase.FirebaseApp
+import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.tasks.await
@@ -408,6 +420,8 @@ private fun AuthenticatedClinicApp(
     val auditLogsState by viewModel.auditLogs.collectAsStateWithLifecycle()
     val doctorsState by viewModel.doctors.collectAsStateWithLifecycle()
     val receptionistsState by viewModel.receptionists.collectAsStateWithLifecycle()
+    val voiceAlertLogsState by viewModel.voiceAlertLogs.collectAsStateWithLifecycle()
+    val patientDirectoryState by viewModel.patientDirectory.collectAsStateWithLifecycle()
     val linkedDoctorProfile by viewModel.linkedDoctorProfile.collectAsStateWithLifecycle()
     val hasAdminAccess by viewModel.hasAdminAccess.collectAsStateWithLifecycle()
     val hasReceptionAccess by viewModel.hasReceptionAccess.collectAsStateWithLifecycle()
@@ -419,6 +433,88 @@ private fun AuthenticatedClinicApp(
 
     val doctorProfiles = (doctorsState as? UiState.Success)?.data.orEmpty()
     val receptionistProfiles = (receptionistsState as? UiState.Success)?.data.orEmpty()
+
+    var notificationsPermitted by remember {
+        mutableStateOf(
+            (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
+                NotificationManagerCompat.from(context).areNotificationsEnabled()
+        )
+    }
+    var askedNotifPermission by rememberSaveable { mutableStateOf(false) }
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        notificationsPermitted = granted && NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+
+    LaunchedEffect(selectedClinic?.id) {
+        if (selectedClinic != null &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !askedNotifPermission &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            askedNotifPermission = true
+            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    LaunchedEffect(selectedClinic?.id, notificationsPermitted) {
+        val clinic = selectedClinic ?: return@LaunchedEffect
+        val osEnabled = (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
+            NotificationManagerCompat.from(context).areNotificationsEnabled()
+        val token = runCatching { FirebaseMessaging.getInstance().token.await() }.getOrNull()
+        if (!token.isNullOrBlank()) {
+            viewModel.syncPatientFcmToken(clinic.id, token, osEnabled)
+        }
+    }
+
+    // Patient-side foreground fallback when a fresh server alert updates the patient's own booking
+    LaunchedEffect(myAppointmentsState, selectedClinic?.id, notificationsPermitted) {
+        val clinic = selectedClinic ?: return@LaunchedEffect
+        val bookings = (myAppointmentsState as? UiState.Success)?.data.orEmpty()
+        val today = QueueBusinessRules.todayIstDateKey()
+        val nowMs = System.currentTimeMillis()
+        val prefs = context.getSharedPreferences(ClinicQueueFirebaseMessagingService.PREFS_NAME, Context.MODE_PRIVATE)
+        val seenIds = prefs.getStringSet(ClinicQueueFirebaseMessagingService.KEY_ALERTED_EVENTS, emptySet()).orEmpty().toMutableSet()
+        var updated = false
+
+        bookings.forEach { appt ->
+            val eventKey = appt.voiceAlertEventId.trim()
+            val alertAgeMs = appt.lastVoiceAlertAt?.toDate()?.time?.let { nowMs - it } ?: Long.MAX_VALUE
+            if (appt.bookedByUid == currentUserId &&
+                appt.operatingDate == today &&
+                appt.queueStatusEnum() == QueueStatus.WAITING &&
+                eventKey.isNotBlank() &&
+                alertAgeMs in 0L..300_000L &&
+                !seenIds.contains(eventKey)
+            ) {
+                seenIds.add(eventKey)
+                updated = true
+                if (notificationsPermitted) {
+                    KannadaVoiceAlertHelper.showPatientNotification(
+                        context = context.applicationContext,
+                        patientName = appt.patientName,
+                        queueLabel = appt.queueLabel(),
+                        clinicName = clinic.clinicName,
+                        announcementText = KannadaVoiceAlertHelper.DEFAULT_ANNOUNCEMENT,
+                    )
+                }
+                KannadaVoiceAlertHelper.playReadinessAlert(
+                    context = context.applicationContext,
+                    customText = KannadaVoiceAlertHelper.DEFAULT_ANNOUNCEMENT,
+                    forceEvenIfSilent = false,
+                )
+            }
+        }
+        if (updated) {
+            prefs.edit().putStringSet(
+                ClinicQueueFirebaseMessagingService.KEY_ALERTED_EVENTS,
+                seenIds.toList().takeLast(50).toSet(),
+            ).apply()
+        }
+    }
     val strings = remember(language) { AppStrings.forLanguage(language) }
     val clinicLogoBitmap = remember(selectedClinic?.logoImageData) {
         ImageEncodingHelper.decodeBase64ImageBitmap(selectedClinic?.logoImageData.orEmpty())
@@ -676,12 +772,13 @@ private fun AuthenticatedClinicApp(
                     val myBookings = (myAppointmentsState as? UiState.Success)?.data.orEmpty()
                     val staffBookings = (staffAppointmentsState as? UiState.Success)?.data.orEmpty()
                     val auditList = (auditLogsState as? UiState.Success)?.data.orEmpty()
+                    val voiceAlertLogsList = (voiceAlertLogsState as? UiState.Success)?.data.orEmpty()
+                    val patientDirectoryList = (patientDirectoryState as? UiState.Success)?.data.orEmpty()
 
-                    val currentContext = LocalContext.current
                     when (activeRole) {
                         AppRole.PATIENT -> PatientBookingScreen(
                             selectedClinic = selectedClinic,
-                            doctors = doctorProfiles.filter { it.active },
+                            doctors = doctorProfiles.filter { it.active && !it.isRemoved },
                             doctorDirectoryLoading = doctorsState is UiState.Loading,
                             doctorDirectoryError = (doctorsState as? UiState.Error)?.message,
                             onRetryDoctorDirectory = viewModel::retryConnection,
@@ -713,12 +810,7 @@ private fun AuthenticatedClinicApp(
                             isBusy = isBusy,
                             strings = strings,
                             onSelectDate = viewModel::selectDate,
-                            onStartConsultation = { c, a, prev, doc ->
-                                viewModel.startConsultation(c, a, prev, doc)
-                                if (c.voiceAlertsEnabled) {
-                                    KannadaVoiceAlertHelper.playReadinessAlert(currentContext, "ನಿಮ್ಮ ಸರದಿ ಬಂದಿದೆ, ದಯವಿಟ್ಟು ಸಿದ್ಧರಾಗಿ.")
-                                }
-                            },
+                            onStartConsultation = viewModel::startConsultation,
                             onCompleteConsultation = viewModel::completeConsultation,
                             onUpdateSessionState = viewModel::updateSessionState,
                             onMarkAbsent = { c, a, doc -> viewModel.markAbsent(c, a, "DOCTOR", doc) },
@@ -728,6 +820,8 @@ private fun AuthenticatedClinicApp(
                             onSaveDoctorAvailabilityPlan = viewModel::saveDoctorAvailabilityPlan,
                             onResetDoctorAvailabilityPlan = viewModel::resetDoctorAvailabilityPlan,
                             onNavigateToAdmin = { viewModel.selectRole(AppRole.ADMIN) },
+                            onNotifyNextPatients = viewModel::notifyNextPatientsInQueue,
+                            onSendManualVoiceAlert = viewModel::sendManualPatientVoiceAlert,
                         )
                         AppRole.RECEPTIONIST -> ReceptionistScreen(
                             clinic = selectedClinic,
@@ -769,6 +863,8 @@ private fun AuthenticatedClinicApp(
                             doctorAvailabilityPlans = doctorAvailabilityList,
                             receptionists = receptionistProfiles,
                             appointments = staffBookings,
+                            patientDirectory = patientDirectoryList,
+                            voiceAlertLogs = voiceAlertLogsList,
                             onCreateClinic = { clinicName, townOrCity, doctorName, specialization, upiId, upiPayeeName, upiQrImageData, logoImageData, address, contactNumber, whatsappNumber, email, workingDays, workingHours, clinicInfo, minAdvanceInr, dailyCapacity, sundayClosed, doctorDesignation, doctorQualification ->
                                 viewModel.createClinic(
                                     clinicName = clinicName,
@@ -806,6 +902,10 @@ private fun AuthenticatedClinicApp(
                                 selectedClinic?.let { viewModel.reassignAppointment(it, appointment, doctorId, date, reason) }
                             },
                             onUpdateClinicDrive = viewModel::updateClinicDrive,
+                            onPerformDriveBackup = viewModel::performDriveBackup,
+                            onListClinicDriveBackups = viewModel::listClinicDriveBackups,
+                            onValidateDriveRestoreFile = viewModel::validateDriveRestoreFile,
+                            onConfirmDriveBackupRestore = viewModel::confirmDriveBackupRestore,
                             onUpdateWhatsAppSettings = viewModel::updateWhatsAppSettings,
                             onUpdateVoiceAlerts = viewModel::updateVoiceAlerts,
                             onSendCampaign = viewModel::sendCampaign,

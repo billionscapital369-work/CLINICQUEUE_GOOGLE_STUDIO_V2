@@ -4,6 +4,7 @@ import androidx.annotation.Keep
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
+import com.google.firebase.firestore.PropertyName
 import com.google.firebase.firestore.ServerTimestamp
 
 enum class AppRole {
@@ -266,6 +267,9 @@ data class Appointment(
     val overrideReason: String = "",
     val overrideByUid: String = "",
     val idempotencyKey: String = "",
+    @ServerTimestamp val lastVoiceAlertAt: Timestamp? = null,
+    val voiceAlertPosition: Int = 0,
+    val voiceAlertEventId: String = "",
     @ServerTimestamp val calledAt: Timestamp? = null,
     @ServerTimestamp val startedAt: Timestamp? = null,
     @ServerTimestamp val completedAt: Timestamp? = null,
@@ -343,12 +347,17 @@ data class DoctorProfile(
     val currentQueueNumber: Long = 0L,
     val currentAppointmentId: String = "",
     val extendedHoursNote: String = "",
+    @get:PropertyName("isRemoved")
+    @PropertyName("isRemoved")
+    val isRemoved: Boolean = false,
+    val removedAt: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
 ) {
     fun locationEnum(): DoctorLocationStatus = DoctorLocationStatus.safeParse(currentLocationStatus)
     fun consultationEnum(): ConsultationStatus = ConsultationStatus.safeParse(consultationStatus)
     fun displayCode(): String = doctorId.ifBlank { id }
+    fun isAvailableForBooking(): Boolean = active && !isRemoved
     fun doctorNumber(): Int? {
         val raw = doctorId.ifBlank { id }.trim()
         val match = Regex("""^DR0*(\d+)$""", RegexOption.IGNORE_CASE).matchEntire(raw)
@@ -445,4 +454,25 @@ data class CampaignRecord(
     val status: String = "SENT",
     @ServerTimestamp val createdAt: Timestamp? = null,
 )
+
+@Keep
+@IgnoreExtraProperties
+data class VoiceAlertLogRecord(
+    @DocumentId val id: String = "",
+    val clinicId: String = "",
+    val appointmentId: String = "",
+    val doctorId: String = "",
+    val patientName: String = "",
+    val mobileNumber: String = "",
+    val queueNumber: Long = 0L,
+    val queueLabel: String = "",
+    val queuePosition: Int = 1,
+    val announcementText: String = "ನಿಮ್ಮ ಸರದಿ ಬಂದಿದೆ, ದಯವಿಟ್ಟು ಸಿದ್ಧರಾಗಿ.",
+    val deliveryStatus: String = "SENT", // "SENT", "DELIVERED", "FAILED"
+    val audioPlayedLocally: Boolean = false,
+    val fcmDispatched: Boolean = true,
+    val timestamp: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+)
+
 

@@ -157,7 +157,7 @@ async function createOnlineBooking(env, identity, input) {
   catch (error) { throw error; }
   const clinicPath = "clinics/" + booking.clinicId;
   const doctor = await getClinicDoctor(env, booking.clinicId, booking.doctorId);
-  if (!doctor || doctor.active !== true || (doctor.clinicId && doctor.clinicId !== booking.clinicId)) throw new Error("DOCTOR_UNAVAILABLE");
+  if (!doctor || doctor.active !== true || doctor.isRemoved === true || (doctor.clinicId && doctor.clinicId !== booking.clinicId)) throw new Error("DOCTOR_UNAVAILABLE");
   if (!isDoctorScheduledOnDate(doctor, booking.operatingDate)) throw new Error("DOCTOR_NOT_SCHEDULED");
   const counterDocumentId = doctorQueueCounterDocumentId(booking.operatingDate, booking.doctorId);
   const counterPath = clinicPath + "/queueCounters/" + counterDocumentId;
@@ -190,7 +190,7 @@ async function createOnlineBooking(env, identity, input) {
           ? { id:"legacy-primary", doctorId:"legacy-primary", clinicId:booking.clinicId, name:clinic.doctorName,
               specialization:clinic.doctorSpecialization || "", active:true }
           : null;
-      if (!transactionalDoctor || transactionalDoctor.active !== true ||
+      if (!transactionalDoctor || transactionalDoctor.active !== true || transactionalDoctor.isRemoved === true ||
           (transactionalDoctor.clinicId && transactionalDoctor.clinicId !== booking.clinicId)) throw new Error("DOCTOR_UNAVAILABLE");
       if (!isDoctorScheduledOnDate(transactionalDoctor, booking.operatingDate)) throw new Error("DOCTOR_NOT_SCHEDULED");
       if (idemDoc) {
@@ -276,7 +276,7 @@ async function createWalkInBooking(env, identity, input) {
   if (!clinic || clinic.active !== true) throw new Error("CLINIC_NOT_FOUND");
   if (clinic.ownerUid !== identity.uid && !(Array.isArray(clinic.receptionistUids) && clinic.receptionistUids.includes(identity.uid))) throw new Error("FORBIDDEN");
   const doctor = await getClinicDoctor(env, booking.clinicId, booking.doctorId);
-  if (!doctor || doctor.active !== true || (doctor.clinicId && doctor.clinicId !== booking.clinicId)) throw new Error("DOCTOR_UNAVAILABLE");
+  if (!doctor || doctor.active !== true || doctor.isRemoved === true || (doctor.clinicId && doctor.clinicId !== booking.clinicId)) throw new Error("DOCTOR_UNAVAILABLE");
   if (!isDoctorScheduledOnDate(doctor, booking.operatingDate)) throw new Error("DOCTOR_NOT_SCHEDULED");
 
   const counterId = doctorQueueCounterDocumentId(booking.operatingDate, booking.doctorId);
@@ -315,7 +315,7 @@ async function createWalkInBooking(env, identity, input) {
           ? { id:"legacy-primary", doctorId:"legacy-primary", clinicId:booking.clinicId, name:c.doctorName,
               specialization:c.doctorSpecialization || "", active:true }
           : null;
-      if (!transactionalDoctor || transactionalDoctor.active !== true ||
+      if (!transactionalDoctor || transactionalDoctor.active !== true || transactionalDoctor.isRemoved === true ||
           (transactionalDoctor.clinicId && transactionalDoctor.clinicId !== booking.clinicId)) throw new Error("DOCTOR_UNAVAILABLE");
       if (!isDoctorScheduledOnDate(transactionalDoctor, booking.operatingDate)) throw new Error("DOCTOR_NOT_SCHEDULED");
 
@@ -451,7 +451,7 @@ async function reassignAppointment(env, identity, input) {
         : request.doctorId === "legacy-primary" && clinic.doctorName
           ? { id:"legacy-primary", doctorId:"legacy-primary", clinicId, name:clinic.doctorName, specialization:clinic.doctorSpecialization || "", active:true }
           : null;
-      if (!doctor || doctor.active !== true || (doctor.clinicId && doctor.clinicId !== clinicId)) throw new Error("DOCTOR_UNAVAILABLE");
+      if (!doctor || doctor.active !== true || doctor.isRemoved === true || (doctor.clinicId && doctor.clinicId !== clinicId)) throw new Error("DOCTOR_UNAVAILABLE");
       if (!isDoctorScheduledOnDate(doctor, request.operatingDate)) throw new Error("DOCTOR_NOT_SCHEDULED");
       const availability = availabilityDoc ? decodeFirestoreFields(availabilityDoc.fields || {}) : null;
       const doctorAvailability = doctorAvailabilityDoc ? decodeFirestoreFields(doctorAvailabilityDoc.fields || {}) : null;

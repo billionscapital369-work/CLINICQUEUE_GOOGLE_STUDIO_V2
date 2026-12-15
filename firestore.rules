@@ -173,6 +173,14 @@ service cloud.firestore {
              (!('workingHours' in data) || (data.workingHours is string && data.workingHours.size() <= 100)) &&
              (!('clinicInfo' in data) || (data.clinicInfo is string && data.clinicInfo.size() <= 600)) &&
              (!('setupCompleted' in data) || data.setupCompleted is bool) &&
+             (!('driveConnected' in data) || data.driveConnected is bool) &&
+             (!('driveAccountEmail' in data) || (data.driveAccountEmail is string && data.driveAccountEmail.size() <= 120)) &&
+             (!('driveFolderName' in data) || (data.driveFolderName is string && data.driveFolderName.size() <= 160)) &&
+             (!('driveLastBackupAt' in data) || (data.driveLastBackupAt is string && data.driveLastBackupAt.size() <= 64)) &&
+             (!('autoBackupEnabled' in data) || data.autoBackupEnabled is bool) &&
+             (!('whatsappEnabled' in data) || data.whatsappEnabled is bool) &&
+             (!('whatsappApiKey' in data) || (data.whatsappApiKey is string && data.whatsappApiKey.size() <= 200)) &&
+             (!('voiceAlertsEnabled' in data) || data.voiceAlertsEnabled is bool) &&
              data.minAdvanceInr is int && data.minAdvanceInr >= 0 && data.minAdvanceInr <= 50000 &&
              data.dailyCapacity is int && data.dailyCapacity >= 1 && data.dailyCapacity <= 500 &&
              data.sundayClosed is bool &&
@@ -199,6 +207,14 @@ service cloud.firestore {
              (!('workingHours' in data) || (data.workingHours is string && data.workingHours.size() <= 100)) &&
              (!('clinicInfo' in data) || (data.clinicInfo is string && data.clinicInfo.size() <= 600)) &&
              (!('setupCompleted' in data) || data.setupCompleted is bool) &&
+             (!('driveConnected' in data) || data.driveConnected is bool) &&
+             (!('driveAccountEmail' in data) || (data.driveAccountEmail is string && data.driveAccountEmail.size() <= 120)) &&
+             (!('driveFolderName' in data) || (data.driveFolderName is string && data.driveFolderName.size() <= 160)) &&
+             (!('driveLastBackupAt' in data) || (data.driveLastBackupAt is string && data.driveLastBackupAt.size() <= 64)) &&
+             (!('autoBackupEnabled' in data) || data.autoBackupEnabled is bool) &&
+             (!('whatsappEnabled' in data) || data.whatsappEnabled is bool) &&
+             (!('whatsappApiKey' in data) || (data.whatsappApiKey is string && data.whatsappApiKey.size() <= 200)) &&
+             (!('voiceAlertsEnabled' in data) || data.voiceAlertsEnabled is bool) &&
              data.minAdvanceInr is int && data.minAdvanceInr >= 0 && data.minAdvanceInr <= 50000 &&
              data.dailyCapacity is int && data.dailyCapacity >= 1 && data.dailyCapacity <= 500 &&
              data.sundayClosed is bool &&
@@ -223,6 +239,8 @@ service cloud.firestore {
              (!('contactNumber' in data) || (data.contactNumber is string && data.contactNumber.size() <= 24)) &&
              (!('photoImageData' in data) || isValidImageDataUrl(data.photoImageData, 450000)) &&
              (!('description' in data) || (data.description is string && data.description.size() <= 400)) &&
+             (!('isRemoved' in data) || data.isRemoved is bool) &&
+             (!('removedAt' in data) || (data.removedAt is string && data.removedAt.size() <= 32)) &&
              (!('currentLocationStatus' in data) ||
               data.currentLocationStatus in ['IN_CLINIC', 'IN_TOWN', 'AVAILABLE_FOR_BOOKINGS', 'OUT_OF_TOWN', 'UNAVAILABLE', 'ON_LEAVE', 'TEMPORARILY_UNAVAILABLE', 'NOT_UPDATED']) &&
              (!('consultationStatus' in data) ||
@@ -337,6 +355,9 @@ service cloud.firestore {
              (!('doctorName' in data) || (data.doctorName is string && data.doctorName.size() <= 80)) &&
              (!('doctorSpecialization' in data) || (data.doctorSpecialization is string && data.doctorSpecialization.size() <= 80)) &&
              (!('doctorUid' in data) || (data.doctorUid is string && data.doctorUid.size() <= 128)) &&
+             (!('lastVoiceAlertAt' in data) || data.lastVoiceAlertAt == null || isValidTimestamp(data.lastVoiceAlertAt)) &&
+             (!('voiceAlertPosition' in data) || (data.voiceAlertPosition is int && data.voiceAlertPosition >= 0 && data.voiceAlertPosition <= 10)) &&
+             (!('voiceAlertEventId' in data) || (data.voiceAlertEventId is string && data.voiceAlertEventId.size() <= 160)) &&
              data.arrived is bool &&
              data.emergencyPriority is bool &&
              data.absentReturnPriority is bool &&
@@ -385,6 +406,8 @@ service cloud.firestore {
                 'address', 'contactNumber', 'whatsappNumber', 'email',
                 'workingDays', 'workingHours', 'clinicInfo', 'setupCompleted',
                 'minAdvanceInr', 'dailyCapacity', 'sundayClosed',
+                'driveConnected', 'driveAccountEmail', 'driveFolderName', 'driveLastBackupAt', 'autoBackupEnabled',
+                'whatsappEnabled', 'whatsappApiKey', 'voiceAlertsEnabled',
                 'doctorLocationStatus', 'consultationStatus', 'activeOperatingDate',
                 'currentQueueNumber', 'currentAppointmentId', 'extendedHoursNote', 'updatedAt'
               ]) &&
@@ -423,6 +446,8 @@ service cloud.firestore {
                          'address', 'contactNumber', 'whatsappNumber', 'email',
                          'workingDays', 'workingHours', 'clinicInfo', 'setupCompleted',
                          'minAdvanceInr', 'dailyCapacity', 'sundayClosed',
+                         'driveConnected', 'driveAccountEmail', 'driveFolderName', 'driveLastBackupAt', 'autoBackupEnabled',
+                         'whatsappEnabled', 'whatsappApiKey', 'voiceAlertsEnabled',
                          'doctorLocationStatus', 'consultationStatus', 'activeOperatingDate',
                          'currentQueueNumber', 'currentAppointmentId', 'extendedHoursNote',
                          'createdAt', 'updatedAt'
@@ -445,7 +470,7 @@ service cloud.firestore {
         allow get, list: if isSignedIn() && (
           isClinicStaff(clinicId) ||
           isAdmin() ||
-          (clinicExists(clinicId) && clinicDoc(clinicId).data.active == true && existing().active == true)
+          (clinicExists(clinicId) && clinicDoc(clinicId).data.active == true && existing().active == true && existing().get('isRemoved', false) != true)
         );
 
         allow create: if isSignedIn() && isValidId(doctorId) &&
@@ -453,7 +478,7 @@ service cloud.firestore {
           incoming().keys().hasAll(['clinicId','name','specialization','active','workingDays','startTime','endTime','createdAt','updatedAt']) &&
           incoming().keys().hasOnly([
             'clinicId','doctorId','uid','email','name','designation','specialization','qualification',
-            'contactNumber','photoImageData','description','active','workingDays','startTime','endTime',
+            'contactNumber','photoImageData','description','active','isRemoved','removedAt','workingDays','startTime','endTime',
             'currentLocationStatus','consultationStatus','activeOperatingDate',
             'currentQueueNumber','currentAppointmentId','extendedHoursNote',
             'createdAt','updatedAt'
@@ -464,7 +489,7 @@ service cloud.firestore {
           incoming().keys().hasAll(['clinicId','name','specialization','active','workingDays','startTime','endTime','createdAt','updatedAt']) &&
           incoming().keys().hasOnly([
             'clinicId','doctorId','uid','email','name','designation','specialization','qualification',
-            'contactNumber','photoImageData','description','active','workingDays','startTime','endTime',
+            'contactNumber','photoImageData','description','active','isRemoved','removedAt','workingDays','startTime','endTime',
             'currentLocationStatus','consultationStatus','activeOperatingDate',
             'currentQueueNumber','currentAppointmentId','extendedHoursNote',
             'createdAt','updatedAt'
@@ -477,7 +502,7 @@ service cloud.firestore {
             ((isClinicOwner(clinicId) || isAdmin()) &&
              incoming().diff(existing()).affectedKeys().hasOnly([
                'doctorId','uid','email','name','designation','specialization','qualification',
-               'contactNumber','photoImageData','description','active','workingDays','startTime','endTime',
+               'contactNumber','photoImageData','description','active','isRemoved','removedAt','workingDays','startTime','endTime',
                'currentLocationStatus','consultationStatus','activeOperatingDate',
                'currentQueueNumber','currentAppointmentId','extendedHoursNote','updatedAt'
              ])) ||
@@ -489,6 +514,62 @@ service cloud.firestore {
           );
 
         allow delete: if isSignedIn() && isValidId(doctorId) && doctorId != 'DR001' && (isClinicOwner(clinicId) || isAdmin());
+      }
+
+      // --- SUBCOLLECTION: Kannada Voice Alert Logs ---
+      match /voiceAlertLogs/{alertId} {
+        allow get, list: if isSignedIn() && (isClinicStaff(clinicId) || isAdmin());
+        allow create: if isSignedIn() && isValidId(alertId) &&
+          (isClinicStaff(clinicId) || isAdmin()) &&
+          incoming().clinicId == clinicId &&
+          incoming().keys().hasAll(['clinicId', 'appointmentId', 'patientName', 'queueLabel', 'announcementText', 'deliveryStatus', 'createdAt']) &&
+          incoming().keys().hasOnly(['clinicId', 'appointmentId', 'doctorId', 'patientName', 'mobileNumber', 'queueNumber', 'queueLabel', 'queuePosition', 'announcementText', 'deliveryStatus', 'audioPlayedLocally', 'fcmDispatched', 'timestamp', 'createdAt']) &&
+          isValidTimestamp(incoming().createdAt);
+        allow update, delete: if false;
+      }
+
+      // --- SUBCOLLECTION: Outreach Broadcast Campaigns (Clinic Isolated) ---
+      match /campaigns/{campaignId} {
+        allow get, list: if isSignedIn() && (isClinicStaff(clinicId) || isAdmin());
+        allow create: if isSignedIn() && isValidId(campaignId) &&
+          (isClinicOwner(clinicId) || isClinicStaff(clinicId) || isAdmin()) &&
+          incoming().clinicId == clinicId &&
+          incoming().keys().hasAll(['clinicId', 'campaignType', 'title', 'messageText', 'status', 'sentAt', 'createdAt']) &&
+          incoming().keys().hasOnly(['clinicId', 'campaignType', 'title', 'messageText', 'targetVillage', 'recipientCount', 'status', 'sentAt', 'createdAt']) &&
+          incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 80 &&
+          incoming().messageText is string && incoming().messageText.size() >= 1 && incoming().messageText.size() <= 300 &&
+          isValidTimestamp(incoming().createdAt);
+        allow update, delete: if false;
+      }
+
+      // --- SUBCOLLECTION: Patient Directory & Drive Restore Records (Clinic Isolated) ---
+      match /patientDirectory/{recordId} {
+        allow get, list: if isSignedIn() && (isClinicStaff(clinicId) || isAdmin());
+        allow create, update: if isSignedIn() && isValidId(recordId) &&
+          (isClinicOwner(clinicId) || isClinicStaff(clinicId) || isAdmin()) &&
+          incoming().clinicId == clinicId &&
+          incoming().keys().hasAll(['clinicId', 'patientId', 'name', 'mobileNumber', 'updatedAt']) &&
+          incoming().keys().hasOnly(['clinicId', 'patientId', 'name', 'mobileNumber', 'village', 'registrationDate', 'lastVisitDate', 'whatsappConsent', 'whatsappConsentDate', 'recordStatus', 'createdAt', 'updatedAt']) &&
+          isValidTimestamp(incoming().updatedAt);
+        allow delete: if false;
+      }
+
+      // --- SUBCOLLECTION: Patient Push Device Tokens (Own-Device Restricted) ---
+      match /patientTokens/{userId} {
+        allow get: if isSignedIn() && isValidId(userId) &&
+          (request.auth.uid == userId || isClinicStaff(clinicId) || isAdmin());
+        allow list: if isSignedIn() && (isClinicStaff(clinicId) || isAdmin());
+        allow create, update: if isSignedIn() && isValidId(userId) &&
+          request.auth.uid == userId &&
+          clinicExists(clinicId) &&
+          incoming().clinicId == clinicId &&
+          incoming().uid == request.auth.uid &&
+          incoming().keys().hasAll(['clinicId', 'uid', 'fcmToken', 'notificationsPermitted', 'updatedAt']) &&
+          incoming().keys().hasOnly(['clinicId', 'uid', 'fcmToken', 'notificationsPermitted', 'platform', 'updatedAt']) &&
+          incoming().fcmToken is string && incoming().fcmToken.size() >= 10 && incoming().fcmToken.size() <= 512 &&
+          incoming().notificationsPermitted is bool &&
+          isValidTimestamp(incoming().updatedAt);
+        allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
       }
 
       // --- SUBCOLLECTION: Receptionist Directory ---
@@ -750,7 +831,7 @@ service cloud.firestore {
                            (!(existing().queueStatus in ['COMPLETED', 'CANCELLED']) &&
                             incoming().diff(existing()).affectedKeys().hasOnly([
                               'queueStatus', 'arrived', 'emergencyPriority', 'absentReturnPriority',
-                              'calledAt', 'startedAt', 'completedAt', 'updatedAt'
+                              'calledAt', 'startedAt', 'completedAt', 'lastVoiceAlertAt', 'voiceAlertPosition', 'voiceAlertEventId', 'updatedAt'
                             ]) &&
                             (isOwnerFast(clinicId) ||
                              (existing().get('doctorId', '') == '' && isDoctorRoleFast(clinicId)) ||

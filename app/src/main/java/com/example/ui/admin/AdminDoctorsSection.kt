@@ -137,7 +137,8 @@ internal fun AdminDoctorsSectionCard(
 
     val sortedDoctors = remember(doctors) { QueueBusinessRules.sortDoctorsWithDoctor1First(doctors) }
     val ownerDoctor = remember(sortedDoctors) { sortedDoctors.firstOrNull { it.isOwnerDoctor() } }
-    val otherDoctors = remember(sortedDoctors) { sortedDoctors.filter { !it.isOwnerDoctor() } }
+    val otherDoctors = remember(sortedDoctors) { sortedDoctors.filter { !it.isOwnerDoctor() && !it.isRemoved } }
+    val removedDoctors = remember(sortedDoctors) { sortedDoctors.filter { it.isRemoved } }
 
     Card(
         modifier = Modifier.fillMaxWidth().testTag("doctor_directory_card"),
@@ -240,6 +241,53 @@ internal fun AdminDoctorsSectionCard(
                         onEdit = { populateDoctorForm(doctor) },
                         onRemove = { doctorPendingRemoval = doctor },
                     )
+                }
+            }
+
+            if (removedDoctors.isNotEmpty()) {
+                HorizontalDivider()
+                Text(
+                    "Removed Doctors Archive (${removedDoctors.size})",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "Historical appointments, daily registers, and billing records for these doctors are permanently preserved in the clinic database.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                removedDoctors.forEach { doc ->
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    "${doc.name} (Held ${doc.displayCode()})",
+                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Text(
+                                    "${doc.specialization} • Removed",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(6.dp)) {
+                                Text(
+                                    "Archived",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -605,8 +653,8 @@ internal fun AdminReassignDialog(
 ) {
     var reassignmentDoctorId by remember(target.id) {
         mutableStateOf(
-            doctors.firstOrNull { it.active && it.id != target.doctorId }?.id
-                ?: doctors.firstOrNull { it.active }?.id.orEmpty()
+            doctors.firstOrNull { it.active && !it.isRemoved && it.id != target.doctorId }?.id
+                ?: doctors.firstOrNull { it.active && !it.isRemoved }?.id.orEmpty()
         )
     }
     var reassignmentDate by remember(target.id) { mutableStateOf(target.operatingDate) }
@@ -618,7 +666,7 @@ internal fun AdminReassignDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Current: ${target.doctorName.ifBlank { "Unassigned" }} · ${target.queueLabel()}")
-                doctors.filter { it.active }.forEach { doctor ->
+                doctors.filter { it.active && !it.isRemoved }.forEach { doctor ->
                     FilterChip(
                         selected = reassignmentDoctorId == doctor.id,
                         onClick = { reassignmentDoctorId = doctor.id },

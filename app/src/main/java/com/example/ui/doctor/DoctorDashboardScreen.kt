@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PriorityHigh
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.StopCircle
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -112,6 +113,8 @@ fun DoctorDashboardScreen(
     onSaveDoctorAvailabilityPlan: (Clinic, DoctorProfile, String, String, AvailabilityStatus, String, String) -> Unit,
     onResetDoctorAvailabilityPlan: (Clinic, DoctorProfile, List<String>) -> Unit,
     onNavigateToAdmin: () -> Unit,
+    onNotifyNextPatients: (Clinic, DoctorProfile?, String, List<Appointment>) -> Unit = { _, _, _, _ -> },
+    onSendManualVoiceAlert: (Clinic, Appointment, DoctorProfile?) -> Unit = { _, _, _ -> },
 ) {
     val context = LocalContext.current
 
@@ -154,8 +157,9 @@ fun DoctorDashboardScreen(
     }
 
     val selectableDoctors = remember(doctors, linkedDoctorProfile, hasAdminAccess) {
-        if (hasAdminAccess) doctors
-        else listOfNotNull(linkedDoctorProfile)
+        val nonRemoved = doctors.filter { !it.isRemoved }
+        if (hasAdminAccess) QueueBusinessRules.sortDoctorsWithDoctor1First(nonRemoved)
+        else listOfNotNull(linkedDoctorProfile?.takeIf { !it.isRemoved })
     }
     var selectedDoctorId by rememberSaveable(clinic.id, linkedDoctorProfile?.id) {
         mutableStateOf(linkedDoctorProfile?.id ?: selectableDoctors.firstOrNull()?.id.orEmpty())
@@ -189,6 +193,9 @@ fun DoctorDashboardScreen(
     }
     val nextEligible = remember(activeQueue) {
         QueueBusinessRules.findNextEligiblePatient(activeQueue)
+    }
+    val waitingList = remember(activeQueue) {
+        activeQueue.filter { it.queueStatusEnum() == QueueStatus.WAITING }
     }
     val upcomingDates = remember { QueueBusinessRules.upcomingIstDateKeys(7) }
 
@@ -411,7 +418,10 @@ fun DoctorDashboardScreen(
                                 }
                             }
                             Button(
-                                onClick = { onStartConsultation(clinic, nextEligible, currentInChamber, activeDoctor) },
+                                onClick = {
+                                    onStartConsultation(clinic, nextEligible, currentInChamber, activeDoctor)
+                                    onNotifyNextPatients(clinic, activeDoctor, nextEligible.id, scopedAppointments)
+                                },
                                 enabled = !isBusy,
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("start_next_consultation_button"),
@@ -497,15 +507,21 @@ fun DoctorDashboardScreen(
                 }
             } else {
                 items(activeQueue, key = { it.id }) { appt ->
+                    val waitPos = waitingList.indexOfFirst { it.id == appt.id }
                     DoctorQueuePatientCard(
                         appointment = appt,
                         isBusy = isBusy,
                         strings = strings,
-                        onStart = { onStartConsultation(clinic, appt, currentInChamber, activeDoctor) },
+                        waitPosition = waitPos,
+                        onStart = {
+                            onStartConsultation(clinic, appt, currentInChamber, activeDoctor)
+                            onNotifyNextPatients(clinic, activeDoctor, appt.id, scopedAppointments)
+                        },
                         onComplete = { onCompleteConsultation(clinic, appt, activeDoctor) },
                         onMarkAbsent = { onMarkAbsent(clinic, appt, activeDoctor) },
                         onMarkReturned = { onMarkAbsentReturned(clinic, appt) },
                         onToggleEmergency = { onToggleEmergency(clinic, appt) },
+                        onSendVoiceAlert = { onSendManualVoiceAlert(clinic, appt, activeDoctor) },
                     )
                 }
             }
@@ -721,11 +737,13 @@ private fun DoctorQueuePatientCard(
     appointment: Appointment,
     isBusy: Boolean,
     strings: LocalizedStrings,
+    waitPosition: Int = -1,
     onStart: () -> Unit,
     onComplete: () -> Unit,
     onMarkAbsent: () -> Unit,
     onMarkReturned: () -> Unit,
     onToggleEmergency: () -> Unit,
+    onSendVoiceAlert: () -> Unit = {},
 ) {
     val status = appointment.queueStatusEnum()
     val isInChamber = status == QueueStatus.IN_CONSULTATION
@@ -746,6 +764,27 @@ private fun DoctorQueuePatientCard(
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     QueueTokenPill(queueLabel = appointment.queueLabel(), isActive = isInChamber)
+                    if (waitPosition == 0 && status == QueueStatus.WAITING) {
+                        Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(8.dp)) {
+                            Text(
+                                text = "Next (1st in line)",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    } else if (waitPosition == 1 && status == QueueStatus.WAITING) {
+                        Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(8.dp)) {
+                            Text(
+                                text = "2nd in line",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
                     if (appointment.emergencyPriority) {
                         Surface(color = StatusUnavailableContainer, shape = RoundedCornerShape(8.dp)) {
                             Text(
@@ -781,7 +820,24 @@ private fun DoctorQueuePatientCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            PaymentStatusChip(status = appointment.paymentStatusEnum(), strings = strings)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                PaymentStatusChip(status = appointment.paymentStatusEnum(), strings = strings)
+                if (appointment.lastVoiceAlertAt != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f),
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Icon(Icons.Filled.VolumeUp, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(12.dp))
+                            Text("🔊 Alerted: ನಿಮ್ಮ ಸರದಿ...", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                        }
+                    }
+                }
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -800,6 +856,11 @@ private fun DoctorQueuePatientCard(
                             Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Call In")
+                        }
+                        OutlinedButton(onClick = onSendVoiceAlert, enabled = !isBusy) {
+                            Icon(Icons.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Voice Alert")
                         }
                         OutlinedButton(onClick = onMarkAbsent, enabled = !isBusy) {
                             Text(strings.markAbsent)

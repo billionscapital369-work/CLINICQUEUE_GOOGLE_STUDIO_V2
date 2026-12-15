@@ -5,6 +5,7 @@ const crypto = require("node:crypto");
 const { validateBooking, onlineIdempotencyKey, validateRequestId, requiredWalkInOverride, resolveWalkInPayment, matchesExistingOnlineBooking } = require("./booking-core");
 const { isLicenseClaimsCurrent, createLicenseClaims } = require("./license-core");
 const { getAuth } = require("firebase-admin/auth");
+const { getMessaging } = require("firebase-admin/messaging");
 
 initializeApp();
 const databaseId = process.env.FIRESTORE_DATABASE_ID || "ai-studio-android-clinicqu-d90fe0ba-7acf-428e-ac17-bb65b0b1aa0f";
@@ -201,4 +202,152 @@ exports.createQueueBooking = onCall({ region: "asia-south1", enforceAppCheck: fa
     console.error("createQueueBooking failed", { clinicId, source, code:error.code || "unknown" });
     fail("internal", "Booking could not be completed. Please retry or contact reception.");
   }
+});
+
+const KANNADA_READINESS_ANNOUNCEMENT = "ನಿಮ್ಮ ಸರದಿ ಬಂದಿದೆ, ದಯವಿಟ್ಟು ಸಿದ್ಧರಾಗಿ.";
+
+exports.sendQueueVoiceAlerts = onCall({ region: "asia-south1", enforceAppCheck: false }, async (request) => {
+  if (!request.auth) fail("unauthenticated", "Sign in before dispatching patient queue alerts.");
+  requireLicensedSession(request);
+  const uid = request.auth.uid;
+
+  const clinicId = String(request.data?.clinicId || "");
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(clinicId)) fail("invalid-argument", "Invalid clinic.");
+  const doctorId = String(request.data?.doctorId || "");
+  const queueEventId = String(request.data?.queueEventId || "").trim();
+  if (!queueEventId || queueEventId.length > 160) {
+    fail("invalid-argument", "Missing or invalid queueEventId.");
+  }
+
+  const rawTargets = Array.isArray(request.data?.targets) ? request.data.targets : [];
+  if (rawTargets.length === 0 || rawTargets.length > 2) {
+    fail("invalid-argument", "Targets must contain 1 or 2 queue appointments.");
+  }
+
+  const clinicRef = db.collection("clinics").doc(clinicId);
+  const clinicSnap = await clinicRef.get();
+  if (!clinicSnap.exists) fail("not-found", "Clinic not found.");
+  const liveClinic = clinicSnap.data();
+  if (!isDoctorOrReceptionist(liveClinic, uid)) {
+    fail("permission-denied", "Only clinic doctors or receptionists can send patient readiness alerts.");
+  }
+
+  const nowIso = new Date().toISOString();
+  const staffUids = Array.isArray(liveClinic.staffUids) ? liveClinic.staffUids : [];
+  const results = [];
+
+  for (const target of rawTargets) {
+    const appointmentId = String(target?.appointmentId || "");
+    const queuePosition = Number(target?.queuePosition || 1) === 2 ? 2 : 1;
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(appointmentId)) continue;
+
+    const apptRef = clinicRef.collection("appointments").doc(appointmentId);
+    const apptSnap = await apptRef.get();
+    if (!apptSnap.exists) continue;
+
+    const appt = apptSnap.data();
+    if (appt.queueStatus !== "WAITING") continue;
+    if (appt.voiceAlertEventId && appt.voiceAlertEventId === queueEventId) {
+      // Already processed this exact queue event for this appointment
+      continue;
+    }
+
+    const queueLabel = String(appt.queueLabel || ("Q-" + String(appt.queueNumber || 0)));
+    const patientName = String(appt.patientName || "");
+    const mobileNumber = String(appt.mobileNumber || "");
+    const targetUid = String(appt.bookedByUid || "");
+
+    let deliveryStatus = "NO_REGISTERED_DEVICE";
+    let fcmDispatched = false;
+
+    if (targetUid) {
+      const tokenSnap = await clinicRef.collection("patientTokens").doc(targetUid).get();
+      const tokenData = tokenSnap.exists ? tokenSnap.data() : null;
+      const fcmToken = tokenData && typeof tokenData.fcmToken === "string" ? tokenData.fcmToken.trim() : "";
+      const notificationsPermitted = tokenData ? tokenData.notificationsPermitted !== false : false;
+
+      if (!fcmToken) {
+        deliveryStatus = "NO_REGISTERED_DEVICE";
+      } else if (!notificationsPermitted) {
+        deliveryStatus = "NOTIFICATIONS_DISABLED";
+      } else {
+        try {
+          await getMessaging().send({
+            token: fcmToken,
+            android: {
+              priority: "high",
+              ttl: 120000
+            },
+            data: {
+              type: "KANNADA_VOICE_ALERT",
+              clinicId,
+              clinicName: String(liveClinic.clinicName || "ClinicQueue"),
+              appointmentId,
+              queueLabel,
+              patientName,
+              queuePosition: String(queuePosition),
+              queueEventId,
+              audioText: KANNADA_READINESS_ANNOUNCEMENT
+            }
+          });
+          deliveryStatus = "SENT_FCM";
+          fcmDispatched = true;
+        } catch (err) {
+          const code = err?.code || "";
+          if (code === "messaging/registration-token-not-registered" || code === "messaging/invalid-registration-token") {
+            deliveryStatus = "UNREGISTERED_TOKEN";
+          } else {
+            deliveryStatus = "FAILED";
+          }
+          console.warn("FCM dispatch failed for patient", { clinicId, appointmentId, code });
+        }
+      }
+    }
+
+    const logRef = clinicRef.collection("voiceAlertLogs").doc();
+    const logPayload = {
+      clinicId,
+      staffUids,
+      appointmentId,
+      doctorId: doctorId || String(appt.doctorId || ""),
+      patientName,
+      mobileNumber,
+      queueNumber: Number(appt.queueNumber || 0),
+      queueLabel,
+      queuePosition,
+      announcementText: KANNADA_READINESS_ANNOUNCEMENT,
+      deliveryStatus,
+      audioPlayedLocally: false,
+      fcmDispatched,
+      queueEventId,
+      timestamp: nowIso,
+      createdAt: FieldValue.serverTimestamp()
+    };
+
+    await Promise.all([
+      logRef.set(logPayload),
+      apptRef.update({
+        lastVoiceAlertAt: FieldValue.serverTimestamp(),
+        voiceAlertPosition: queuePosition,
+        voiceAlertEventId: queueEventId,
+        updatedAt: FieldValue.serverTimestamp()
+      })
+    ]);
+
+    results.push({
+      logId: logRef.id,
+      appointmentId,
+      patientName,
+      mobileNumber,
+      queueNumber: Number(appt.queueNumber || 0),
+      queueLabel,
+      queuePosition,
+      announcementText: KANNADA_READINESS_ANNOUNCEMENT,
+      deliveryStatus,
+      fcmDispatched,
+      timestamp: nowIso
+    });
+  }
+
+  return { results };
 });

@@ -116,11 +116,11 @@ object QueueBusinessRules {
     }
 
     fun generateNextDoctorId(existingDoctors: List<DoctorProfile>): String {
-        val usedNumbers = existingDoctors.mapNotNull { doc ->
-            val raw = doc.doctorId.ifBlank { doc.id }
-            Regex("""^DR0*(\d+)$""", RegexOption.IGNORE_CASE).matchEntire(raw)?.groupValues?.get(1)?.toIntOrNull()
+        val nonRemovedDoctors = existingDoctors.filter { !it.isRemoved }
+        val usedNumbers = nonRemovedDoctors.mapNotNull { doc ->
+            doc.doctorNumber()
         }.toSet()
-        var candidate = if (1 in usedNumbers) 2 else 1
+        var candidate = if (1 in usedNumbers || nonRemovedDoctors.any { it.isOwnerDoctor() }) 2 else 1
         while (candidate in usedNumbers) {
             candidate++
         }
@@ -462,6 +462,12 @@ object QueueBusinessRules {
     fun findNextEligiblePatient(appointments: List<Appointment>): Appointment? {
         return filterDoctorActiveQueue(appointments)
             .firstOrNull { it.queueStatusEnum() == QueueStatus.WAITING }
+    }
+
+    fun findNextTwoEligiblePatients(appointments: List<Appointment>): List<Appointment> {
+        return filterDoctorActiveQueue(appointments)
+            .filter { it.queueStatusEnum() == QueueStatus.WAITING }
+            .take(2)
     }
 
     fun searchAppointments(appointments: List<Appointment>, rawQuery: String): List<Appointment> {

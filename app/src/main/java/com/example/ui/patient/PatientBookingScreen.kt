@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -47,7 +48,9 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import com.example.util.KannadaVoiceAlertHelper
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -143,7 +146,7 @@ fun PatientBookingScreen(
     }
 
     val activeDoctors = remember(doctors) {
-        QueueBusinessRules.sortDoctorsWithDoctor1First(doctors.filter { it.active })
+        QueueBusinessRules.sortDoctorsWithDoctor1First(doctors.filter { it.active && !it.isRemoved })
     }
     var selectedDoctorId by rememberSaveable(selectedClinic.id, activeDoctors.joinToString("|") { it.id }) {
         mutableStateOf(activeDoctors.firstOrNull()?.id.orEmpty())
@@ -891,6 +894,40 @@ private fun PatientBookingHistoryCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text("${appointment.bookingRef} • ${appointment.villageOrTown}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+            if (appointment.lastVoiceAlertAt != null) {
+                val context = LocalContext.current
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "🔔 ನಿಮ್ಮ ಸರದಿ ಬಂದಿದೆ, ದಯವಿಟ್ಟು ಸಿದ್ಧರಾಗಿ!",
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                "Your turn is approaching next! Please get ready near the consultation room.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                            )
+                        }
+                        IconButton(onClick = {
+                            KannadaVoiceAlertHelper.playReadinessAlert(context, "ನಿಮ್ಮ ಸರದಿ ಬಂದಿದೆ, ದಯವಿಟ್ಟು ಸಿದ್ಧರಾಗಿ.", forceEvenIfSilent = true)
+                        }) {
+                            Icon(Icons.Filled.VolumeUp, contentDescription = "Play voice alert", tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

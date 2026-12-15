@@ -40,8 +40,13 @@ import com.example.domain.Clinic
 import com.example.domain.DoctorAvailabilityPlan
 import com.example.domain.DoctorLocationStatus
 import com.example.domain.DoctorProfile
+import com.example.domain.PatientProfileRecord
 import com.example.domain.ReceptionistProfile
+import com.example.domain.VoiceAlertLogRecord
 import com.example.localization.LocalizedStrings
+import com.example.util.DriveBackupFileItem
+import com.example.util.DriveBackupResult
+import com.example.util.DriveRestoreValidation
 
 @Composable
 fun ClinicAdminScreen(
@@ -57,6 +62,8 @@ fun ClinicAdminScreen(
     doctorAvailabilityPlans: List<DoctorAvailabilityPlan>,
     receptionists: List<ReceptionistProfile>,
     appointments: List<Appointment>,
+    patientDirectory: List<PatientProfileRecord> = emptyList(),
+    voiceAlertLogs: List<VoiceAlertLogRecord> = emptyList(),
     onCreateClinic: (
         clinicName: String,
         townOrCity: String,
@@ -113,6 +120,10 @@ fun ClinicAdminScreen(
     onSetReceptionistActive: (String, Boolean) -> Unit,
     onReassignAppointment: (Appointment, String, String, String) -> Unit,
     onUpdateClinicDrive: (Clinic, Boolean, String, String, Boolean) -> Unit,
+    onPerformDriveBackup: ((Clinic, List<Appointment>, List<PatientProfileRecord>, String, (Result<DriveBackupResult>) -> Unit) -> Unit)? = null,
+    onListClinicDriveBackups: ((Clinic, String, (Result<List<DriveBackupFileItem>>) -> Unit) -> Unit)? = null,
+    onValidateDriveRestoreFile: ((Clinic, String, String, (Result<DriveRestoreValidation>) -> Unit) -> Unit)? = null,
+    onConfirmDriveBackupRestore: ((Clinic, DriveRestoreValidation, (Result<Int>) -> Unit) -> Unit)? = null,
     onUpdateWhatsAppSettings: (Clinic, Boolean, String) -> Unit,
     onUpdateVoiceAlerts: (Clinic, Boolean) -> Unit,
     onSendCampaign: (Clinic, String, String, String) -> Unit,
@@ -143,7 +154,7 @@ fun ClinicAdminScreen(
                         selected = adminSection == 1,
                         onClick = { adminSection = 1 },
                         leadingIcon = { Icon(Icons.Filled.MedicalServices, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                        label = { Text("Doctors (${doctors.size})") },
+                        label = { Text("Doctors (${doctors.count { !it.isRemoved }})") },
                         modifier = Modifier.testTag("admin_tab_doctors"),
                     )
                     FilterChip(
@@ -286,9 +297,15 @@ fun ClinicAdminScreen(
                         AdminOutreachAndDriveSectionCard(
                             selectedClinic = selectedClinic,
                             appointments = appointments,
+                            patientDirectoryRecords = patientDirectory,
+                            voiceAlertLogs = voiceAlertLogs,
                             canEditSelected = canEditSelected,
                             isBusy = isBusy,
                             onUpdateClinicDrive = onUpdateClinicDrive,
+                            onPerformDriveBackup = onPerformDriveBackup,
+                            onListClinicDriveBackups = onListClinicDriveBackups,
+                            onValidateDriveRestoreFile = onValidateDriveRestoreFile,
+                            onConfirmDriveBackupRestore = onConfirmDriveBackupRestore,
                             onUpdateWhatsAppSettings = onUpdateWhatsAppSettings,
                             onUpdateVoiceAlerts = onUpdateVoiceAlerts,
                             onSendCampaign = onSendCampaign,

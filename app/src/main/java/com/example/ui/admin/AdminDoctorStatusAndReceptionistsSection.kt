@@ -76,8 +76,9 @@ internal fun AdminDoctorStatusSectionCard(
     var planStatus by rememberSaveable { mutableStateOf(AvailabilityStatus.OUT_OF_TOWN.name) }
     var planNote by rememberSaveable { mutableStateOf("") }
 
-    val selectedStatusDoctor = remember(doctors, statusSelectedDoctorId) {
-        doctors.firstOrNull { it.id == statusSelectedDoctorId } ?: doctors.firstOrNull()
+    val nonRemovedDoctors = remember(doctors) { doctors.filter { !it.isRemoved } }
+    val selectedStatusDoctor = remember(nonRemovedDoctors, statusSelectedDoctorId) {
+        nonRemovedDoctors.firstOrNull { it.id == statusSelectedDoctorId } ?: nonRemovedDoctors.firstOrNull()
     }
 
     Card(
@@ -93,7 +94,7 @@ internal fun AdminDoctorStatusSectionCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            if (doctors.isEmpty()) {
+            if (nonRemovedDoctors.isEmpty()) {
                 Text("Add a doctor in the Doctors tab first.")
             } else {
                 ExposedDropdownMenuBox(
@@ -112,7 +113,7 @@ internal fun AdminDoctorStatusSectionCard(
                         expanded = statusDropdownExpanded,
                         onDismissRequest = { statusDropdownExpanded = false },
                     ) {
-                        doctors.forEach { doc ->
+                        nonRemovedDoctors.forEach { doc ->
                             DropdownMenuItem(
                                 text = { Text("${doc.displayCode()} — ${doc.name}" + if (!doc.active) " (Inactive)" else "") },
                                 onClick = {

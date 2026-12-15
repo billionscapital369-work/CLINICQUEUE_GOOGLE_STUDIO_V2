@@ -18,12 +18,14 @@ import com.example.domain.DoctorLocationStatus
 import com.example.domain.DoctorProfile
 import com.example.domain.MobileOwnership
 import com.example.domain.OverrideType
+import com.example.domain.PatientProfileRecord
 import com.example.domain.PaymentMethod
 import com.example.domain.PaymentStatus
 import com.example.domain.QueueBusinessRules
 import com.example.domain.ReceptionistProfile
 import com.example.domain.SnapshotData
 import com.example.domain.SyncState
+import com.example.domain.VoiceAlertLogRecord
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -212,12 +214,48 @@ class ClinicViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Loading)
 
+    val voiceAlertLogs: StateFlow<UiState<List<VoiceAlertLogRecord>>> = combine(selectedClinic, _isPlatformAdmin) { clinic, isAdmin ->
+        Pair(clinic, isAdmin)
+    }
+        .flatMapLatest { (clinic, isAdmin) ->
+            if (clinic == null || (!clinic.hasStaffAccess(currentUserId) && !isAdmin)) {
+                flowOf(UiState.Success(emptyList()))
+            } else {
+                repository.observeVoiceAlertLogs(clinic.id)
+                    .map<List<VoiceAlertLogRecord>, UiState<List<VoiceAlertLogRecord>>> { UiState.Success(it) }
+                    .catch { error ->
+                        val root = unwrapFirestoreError(error) ?: throw error
+                        Log.w(TAG, "Error observing voice alert logs", root)
+                        emit(UiState.Error(root.message ?: "Unable to load voice alert logs"))
+                    }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Loading)
+
+    val patientDirectory: StateFlow<UiState<List<PatientProfileRecord>>> = combine(selectedClinic, _isPlatformAdmin) { clinic, isAdmin ->
+        Pair(clinic, isAdmin)
+    }
+        .flatMapLatest { (clinic, isAdmin) ->
+            if (clinic == null || (!clinic.hasStaffAccess(currentUserId) && !isAdmin)) {
+                flowOf(UiState.Success(emptyList()))
+            } else {
+                repository.observePatientDirectory(clinic.id)
+                    .map<List<PatientProfileRecord>, UiState<List<PatientProfileRecord>>> { UiState.Success(it) }
+                    .catch { error ->
+                        val root = unwrapFirestoreError(error) ?: throw error
+                        Log.w(TAG, "Error observing patient directory", root)
+                        emit(UiState.Error(root.message ?: "Unable to load patient directory"))
+                    }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Loading)
+
     val linkedDoctorProfile: StateFlow<DoctorProfile?> = doctors
         .map { state ->
             val list = (state as? UiState.Success)?.data.orEmpty()
             val cleanEmail = currentUserEmail.trim().lowercase()
             list.firstOrNull {
-                it.active && (
+                it.active && !it.isRemoved && (
                     (it.uid.isNotBlank() && it.uid == currentUserId) ||
                         (cleanEmail.isNotBlank() && it.email.trim().lowercase() == cleanEmail)
                     )
@@ -969,6 +1007,122 @@ class ClinicViewModel(
             }.onFailure { err ->
                 emitFeedback(err.message ?: "Server reset failed.", isError = true)
             }
+        }
+    }
+
+    fun syncPatientFcmToken(clinicId: String, fcmToken: String, notificationsPermitted: Boolean) {
+        viewModelScope.launch {
+            repository.upsertPatientFcmToken(clinicId, fcmToken, notificationsPermitted)
+                .onFailure { err -> Log.w(TAG, "FCM token registration skipped/failed", err) }
+        }
+    }
+
+    fun notifyNextPatientsInQueue(
+        clinic: Clinic,
+        doctor: DoctorProfile?,
+        currentApptId: String,
+        appointments: List<Appointment>,
+    ) {
+        viewModelScope.launch {
+            val result = repository.notifyNextPatientsInQueue(clinic, doctor, currentApptId, appointments)
+            result.onSuccess { logs ->
+                val sentCount = logs.count { it.fcmDispatched }
+                val missingDeviceCount = logs.count { it.deliveryStatus == "NO_REGISTERED_DEVICE" }
+                when {
+                    sentCount > 0 && missingDeviceCount > 0 ->
+                        emitFeedback("Sent Kannada alert push to $sentCount device(s); $missingDeviceCount patient(s) have no registered device.", isError = false)
+                    sentCount > 0 ->
+                        emitFeedback("Kannada alert push dispatched to next $sentCount patient phone(s).", isError = false)
+                    missingDeviceCount > 0 ->
+                        emitFeedback("Alert logged, but next $missingDeviceCount patient(s) have no registered ClinicQueue app device.", isError = true)
+                }
+            }.onFailure { err ->
+                Log.w(TAG, "Failed to dispatch voice alerts to next patients", err)
+                emitFeedback(err.message ?: "Failed to dispatch patient push alerts.", isError = true)
+            }
+        }
+    }
+
+    fun sendManualPatientVoiceAlert(
+        clinic: Clinic,
+        appointment: Appointment,
+        doctor: DoctorProfile?,
+    ) {
+        viewModelScope.launch {
+            val result = repository.sendManualPatientVoiceAlert(clinic, appointment, doctor)
+            result.onSuccess { record ->
+                if (record.fcmDispatched) {
+                    emitFeedback("Push voice alert sent to ${appointment.patientName} (${appointment.queueLabel()})", isError = false)
+                } else {
+                    emitFeedback("Alert logged for ${appointment.patientName}, but device FCM token is missing (${record.deliveryStatus}).", isError = true)
+                }
+            }.onFailure { err ->
+                emitFeedback(err.message ?: "Failed to send voice alert", isError = true)
+            }
+        }
+    }
+
+    fun performDriveBackup(
+        clinic: Clinic,
+        appointments: List<Appointment>,
+        patientRecords: List<PatientProfileRecord>,
+        accessToken: String,
+        onResult: ((Result<com.example.util.DriveBackupResult>) -> Unit)? = null,
+    ) {
+        if (_isBusy.value) return
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = repository.performDriveBackup(clinic, appointments, patientRecords, accessToken)
+            _isBusy.value = false
+            result.onSuccess { res ->
+                emitFeedback("Backup uploaded to Drive! File: ${res.fileName}", isError = false)
+                onResult?.invoke(result)
+            }.onFailure { err ->
+                emitFeedback(err.message ?: "Google Drive backup failed", isError = true)
+                onResult?.invoke(result)
+            }
+        }
+    }
+
+    fun listClinicDriveBackups(
+        clinic: Clinic,
+        accessToken: String,
+        onResult: (Result<List<com.example.util.DriveBackupFileItem>>) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val res = repository.listClinicDriveBackups(clinic, accessToken)
+            onResult(res)
+        }
+    }
+
+    fun validateDriveRestoreFile(
+        clinic: Clinic,
+        fileId: String,
+        accessToken: String,
+        onResult: (Result<com.example.util.DriveRestoreValidation>) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val res = repository.downloadAndValidateDriveBackup(clinic, fileId, accessToken)
+            onResult(res)
+        }
+    }
+
+    fun confirmDriveBackupRestore(
+        clinic: Clinic,
+        validation: com.example.util.DriveRestoreValidation,
+        onResult: (Result<Int>) -> Unit = {},
+    ) {
+        if (_isBusy.value) return
+        viewModelScope.launch {
+            _isBusy.value = true
+            val res = repository.restoreClinicBackupFromValidation(clinic, validation)
+            _isBusy.value = false
+            res.onSuccess { count ->
+                emitFeedback("Restored $count patient record(s) from Drive backup for ${clinic.clinicName}.", isError = false)
+            }.onFailure { err ->
+                emitFeedback(err.message ?: "Drive backup restore failed.", isError = true)
+            }
+            onResult(res)
         }
     }
 

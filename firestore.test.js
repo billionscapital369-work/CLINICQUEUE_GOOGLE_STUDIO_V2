@@ -1218,3 +1218,107 @@ test("Receptionist directory management and payment REFUNDED/REVERSED reconcilia
   );
 });
 
+// 15. Multi-clinic Drive metadata, outreach campaigns, patientDirectory, patientTokens, and removed doctor hiding
+test("Drive isolation fields, campaigns, patientDirectory, patientTokens, and removed doctor hiding enforce strict access", async () => {
+  await seedClinic();
+  const ownerDb = licensedContext(DOCTOR_UID).firestore();
+  const patientADb = licensedContext(PATIENT_A_UID).firestore();
+  const patientBDb = licensedContext(PATIENT_B_UID).firestore();
+
+  // Owner updates Drive and outreach settings
+  await assertSucceeds(
+    ownerDb.collection("clinics").doc(CLINIC_ID).update({
+      driveConnected: true,
+      driveAccountEmail: "clinic1@gmail.com",
+      driveFolderName: "ClinicQueue – Shree Sai Rural Clinic",
+      autoBackupEnabled: true,
+      whatsappEnabled: false,
+      whatsappApiKey: "",
+      voiceAlertsEnabled: true,
+      updatedAt: pastDate(200),
+    })
+  );
+
+  // Patient cannot update Drive settings
+  await assertFails(
+    patientADb.collection("clinics").doc(CLINIC_ID).update({
+      driveConnected: false,
+      updatedAt: pastDate(100),
+    })
+  );
+
+  // Removed doctors are blocked from patient reads
+  await assertSucceeds(
+    ownerDb.collection("clinics").doc(CLINIC_ID).collection("doctors").doc("doc_removed_test").set({
+      clinicId: CLINIC_ID,
+      doctorId: "DR002",
+      name: "Dr. Archived",
+      specialization: "General",
+      active: false,
+      isRemoved: true,
+      removedAt: DATE_KEY,
+      workingDays: [1, 2, 3],
+      startTime: "09:00",
+      endTime: "17:00",
+      createdAt: pastDate(1000),
+      updatedAt: pastDate(500),
+    })
+  );
+  await assertFails(
+    patientADb.collection("clinics").doc(CLINIC_ID).collection("doctors").doc("doc_removed_test").get()
+  );
+
+  // Campaigns & patientDirectory restricted to clinic staff
+  await assertSucceeds(
+    ownerDb.collection("clinics").doc(CLINIC_ID).collection("campaigns").doc("camp_1").set({
+      clinicId: CLINIC_ID,
+      campaignType: "HEALTH_CAMP",
+      title: "Eye Screening Camp",
+      messageText: "Free checkup this Sunday at 10 AM.",
+      status: "SENT",
+      sentAt: DATE_KEY,
+      createdAt: pastDate(200),
+    })
+  );
+  await assertFails(
+    patientADb.collection("clinics").doc(CLINIC_ID).collection("campaigns").doc("camp_1").get()
+  );
+
+  await assertSucceeds(
+    ownerDb.collection("clinics").doc(CLINIC_ID).collection("patientDirectory").doc("pat_9876543210").set({
+      clinicId: CLINIC_ID,
+      patientId: "PAT-3210",
+      name: "Ramesh Patil",
+      mobileNumber: "9876543210",
+      village: "Kalghatgi",
+      updatedAt: pastDate(200),
+    })
+  );
+  await assertFails(
+    patientADb.collection("clinics").doc(CLINIC_ID).collection("patientDirectory").get()
+  );
+
+  // Patient A can register own FCM token, cannot read/write Patient B's token
+  await assertSucceeds(
+    patientADb.collection("clinics").doc(CLINIC_ID).collection("patientTokens").doc(PATIENT_A_UID).set({
+      clinicId: CLINIC_ID,
+      uid: PATIENT_A_UID,
+      fcmToken: "fcm_sample_token_patient_a_1234567890",
+      notificationsPermitted: true,
+      platform: "ANDROID",
+      updatedAt: pastDate(150),
+    })
+  );
+  await assertFails(
+    patientBDb.collection("clinics").doc(CLINIC_ID).collection("patientTokens").doc(PATIENT_A_UID).get()
+  );
+  await assertFails(
+    patientBDb.collection("clinics").doc(CLINIC_ID).collection("patientTokens").doc(PATIENT_A_UID).set({
+      clinicId: CLINIC_ID,
+      uid: PATIENT_A_UID,
+      fcmToken: "hijacked_token_1234567890",
+      notificationsPermitted: true,
+      updatedAt: pastDate(100),
+    })
+  );
+});

@@ -84,7 +84,7 @@ export async function getClinicSubdocument(env, clinicId, collection, documentId
 export async function listClinicDoctors(env, clinicId) {
   const result = await firestoreRequest(env, "clinics/" + encodeURIComponent(clinicId) + "/doctors?pageSize=100");
   const doctors = (result?.documents || []).map(doc => ({ id: doc.name.split("/").pop(), ...decodeFirestoreFields(doc.fields || {}) }));
-  const activeDoctors = doctors.filter(doctor => doctor.active === true);
+  const activeDoctors = doctors.filter(doctor => doctor.active === true && doctor.isRemoved !== true);
   const clinic = await getClinic(env, clinicId);
   if (clinic?.doctorName && !doctors.some(doctor => doctor.id === "legacy-primary")) {
     activeDoctors.push({ id:"legacy-primary", doctorId:"legacy-primary", clinicId, name:clinic.doctorName,

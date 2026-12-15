@@ -15,12 +15,14 @@ import com.example.domain.DoctorLocationStatus
 import com.example.domain.DoctorProfile
 import com.example.domain.MobileOwnership
 import com.example.domain.OverrideType
+import com.example.domain.PatientProfileRecord
 import com.example.domain.PaymentMethod
 import com.example.domain.PaymentStatus
 import com.example.domain.QueueBusinessRules
 import com.example.domain.QueueStatus
 import com.example.domain.ReceptionistProfile
 import com.example.domain.SnapshotData
+import com.example.domain.VoiceAlertLogRecord
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -30,6 +32,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.snapshots
+import com.google.firebase.functions.functions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -40,11 +43,13 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
 private const val LICENSED_CLINIC_API_BASE_URL = "https://clinicqueue-licensed-clinic-api.ezygames1234.workers.dev"
+private const val FUNCTIONS_REGION = "asia-south1"
 
 class ClinicRepository(
     private val db: FirebaseFirestore,
@@ -83,6 +88,42 @@ class ClinicRepository(
                         isFromCache = snap.metadata.isFromCache,
                         hasPendingWrites = snap.metadata.hasPendingWrites(),
                     )
+                }
+                .catch { error ->
+                    logStreamErrorIfSignedIn(error, uid, OperationType.LIST, path)
+                    throw error
+                }
+        )
+    }
+
+    fun observeVoiceAlertLogs(clinicId: String): Flow<List<VoiceAlertLogRecord>> = flow {
+        val uid = requireUserId()
+        require(clinicId.isNotBlank()) { "Clinic ID must not be blank" }
+        val path = "clinics/$clinicId/voiceAlertLogs"
+        emitAll(
+            db.collection("clinics").document(clinicId).collection("voiceAlertLogs")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(VoiceAlertLogRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
+                }
+                .catch { error ->
+                    logStreamErrorIfSignedIn(error, uid, OperationType.LIST, path)
+                    throw error
+                }
+        )
+    }
+
+    fun observePatientDirectory(clinicId: String): Flow<List<PatientProfileRecord>> = flow {
+        val uid = requireUserId()
+        require(clinicId.isNotBlank()) { "Clinic ID must not be blank" }
+        val path = "clinics/$clinicId/patientDirectory"
+        emitAll(
+            db.collection("clinics").document(clinicId).collection("patientDirectory")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(PatientProfileRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedBy { it.name.lowercase() }
                 }
                 .catch { error ->
                     logStreamErrorIfSignedIn(error, uid, OperationType.LIST, path)
@@ -300,8 +341,9 @@ class ClinicRepository(
                     currentQueueNumber = item.optLong("currentQueueNumber", 0L),
                     currentAppointmentId = item.optString("currentAppointmentId"),
                     extendedHoursNote = item.optString("extendedHoursNote"),
+                    isRemoved = item.optBoolean("isRemoved", false),
                 )
-            }.let { QueueBusinessRules.sortDoctorsWithDoctor1First(it) }
+            }.filter { it.active && !it.isRemoved }.let { QueueBusinessRules.sortDoctorsWithDoctor1First(it) }
         } finally {
             connection.disconnect()
         }
@@ -310,7 +352,7 @@ class ClinicRepository(
     suspend fun saveDoctor(clinicId: String, doctor: DoctorProfile): Result<String> {
         val path = "clinics/$clinicId/doctors/${doctor.id.ifBlank { "new" }}"
         return try {
-            requireUserId()
+            val uid = requireUserId()
             require(clinicId.isNotBlank())
             require(doctor.name.trim().length in 2..80) { "Doctor name must be 2-80 characters" }
             require(doctor.specialization.trim().length in 2..80) { "Specialisation must be 2-80 characters" }
@@ -322,6 +364,11 @@ class ClinicRepository(
             validateOptionalImage(doctor.photoImageData, 450_000, "Doctor photo")
 
             val clinicRef = db.collection("clinics").document(clinicId)
+            val clinicSnap = clinicRef.get().await()
+            val clinicStaffUids = (clinicSnap.get("staffUids") as? List<*>)
+                ?.mapNotNull { it?.toString()?.takeIf { s -> s.isNotBlank() } }
+                ?.takeIf { it.isNotEmpty() } ?: listOf(uid)
+
             val doctorsCol = clinicRef.collection("doctors")
             val existingDoctorsSnap = doctorsCol.get().await()
             val existingDoctors = existingDoctorsSnap.toObjects(DoctorProfile::class.java)
@@ -329,8 +376,9 @@ class ClinicRepository(
             val docRef = if (doctor.id.isNotBlank()) {
                 doctorsCol.document(doctor.id)
             } else {
-                val nextId = QueueBusinessRules.generateNextDoctorId(existingDoctors)
-                doctorsCol.document(nextId)
+                val nextDocCode = QueueBusinessRules.generateNextDoctorId(existingDoctors)
+                val internalId = if (nextDocCode == "DR001") "DR001" else "doc_" + java.util.UUID.randomUUID().toString().take(12)
+                doctorsCol.document(internalId)
             }
 
             val existingSnap = docRef.get().await()
@@ -338,7 +386,7 @@ class ClinicRepository(
             val permanentDoctorId = when {
                 existingDoctorId.isNotBlank() -> existingDoctorId
                 doctor.doctorId.isNotBlank() -> doctor.doctorId.trim()
-                docRef.id.startsWith("DR") -> docRef.id
+                docRef.id == "DR001" -> "DR001"
                 else -> QueueBusinessRules.generateNextDoctorId(existingDoctors)
             }
 
@@ -355,6 +403,8 @@ class ClinicRepository(
                 "photoImageData" to doctor.photoImageData,
                 "description" to doctor.description.trim().take(400),
                 "active" to doctor.active,
+                "isRemoved" to false,
+                "removedAt" to "",
                 "workingDays" to doctor.workingDays,
                 "startTime" to doctor.startTime,
                 "endTime" to doctor.endTime,
@@ -371,6 +421,24 @@ class ClinicRepository(
             }
 
             docRef.set(payload, SetOptions.merge()).await()
+
+            // Audit log for doctor creation
+            if (!existingSnap.exists()) {
+                val auditRef = clinicRef.collection("auditLogs").document()
+                auditRef.set(
+                    mapOf(
+                        "clinicId" to clinicId,
+                        "staffUids" to clinicStaffUids,
+                        "actorUid" to uid,
+                        "actorRole" to "ADMIN",
+                        "action" to "DOCTOR_ADDED",
+                        "targetId" to docRef.id,
+                        "details" to "Doctor $permanentDoctorId (${doctor.name}) added with internal ID ${docRef.id}".take(300),
+                        "createdAt" to FieldValue.serverTimestamp(),
+                    )
+                ).await()
+            }
+
             syncClinicStaffRoster(clinicId)
             Result.success(docRef.id)
         } catch (e: CancellationException) {
@@ -405,40 +473,78 @@ class ClinicRepository(
     suspend fun removeDoctor(clinicId: String, doctorId: String): Result<Unit> {
         val path = "clinics/$clinicId/doctors/$doctorId"
         return try {
-            requireUserId()
+            val uid = requireUserId()
             require(clinicId.isNotBlank() && doctorId.isNotBlank())
             require(doctorId != "DR001" && doctorId != "legacy-primary") {
                 "Doctor No. 1 represents the clinic owner and primary doctor and cannot be removed."
             }
 
-            // Check if this doctor has any upcoming active appointments in queue
-            val activeAppointmentsSnap = db.collection("clinics").document(clinicId)
-                .collection("appointments")
-                .whereEqualTo("doctorId", doctorId)
-                .whereIn("queueStatus", listOf("WAITING", "IN_CONSULTATION"))
-                .limit(5)
+            val docRef = db.collection("clinics").document(clinicId)
+                .collection("doctors").document(doctorId)
+            val doctorSnap = docRef.get().await()
+            if (!doctorSnap.exists()) {
+                throw IllegalStateException("Doctor profile not found.")
+            }
+            val docName = doctorSnap.getString("name").orEmpty()
+            val docCode = doctorSnap.getString("doctorId").orEmpty().ifBlank { doctorId }
+            require(docCode != "DR001") {
+                "Doctor No. 1 represents the clinic owner and primary doctor and cannot be removed."
+            }
+
+            // Check if this doctor has any upcoming active appointments in queue using single-field query
+            val clinicRef = db.collection("clinics").document(clinicId)
+            val clinicSnap = clinicRef.get().await()
+            val clinicStaffUids = (clinicSnap.get("staffUids") as? List<*>)
+                ?.mapNotNull { it?.toString()?.takeIf { s -> s.isNotBlank() } }
+                ?.takeIf { it.isNotEmpty() } ?: listOf(uid)
+
+            val allClinicAppts = clinicRef.collection("appointments")
+                .whereEqualTo("clinicId", clinicId)
                 .get()
                 .await()
+                .toObjects(Appointment::class.java)
 
-            if (!activeAppointmentsSnap.isEmpty) {
-                val activeCount = activeAppointmentsSnap.size()
+            val totalActive = allClinicAppts.count { appt ->
+                (appt.doctorId == doctorId || appt.doctorId == docCode) &&
+                    appt.queueStatusEnum() in setOf(QueueStatus.WAITING, QueueStatus.IN_CONSULTATION)
+            }
+            if (totalActive > 0) {
                 throw IllegalStateException(
-                    "Doctor has $activeCount active patient appointment(s) in queue. Please reassign or conclude their appointments before removing this doctor."
+                    "Dr. $docName ($docCode) has $totalActive active patient appointment(s) in queue (Waiting / In Consultation). Please reassign or conclude their appointments before removing this doctor."
                 )
             }
 
-            // Remove the doctor document from Firestore (Doctor ID will now be available for reuse)
-            db.collection("clinics").document(clinicId)
-                .collection("doctors").document(doctorId)
-                .delete()
-                .await()
+            // Soft-remove doctor so freed doctor number recycles while preserving historical appointments/billing
+            docRef.update(
+                mapOf(
+                    "active" to false,
+                    "isRemoved" to true,
+                    "removedAt" to QueueBusinessRules.todayIstDateKey(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            // Record audit log
+            val auditRef = clinicRef.collection("auditLogs").document()
+            auditRef.set(
+                mapOf(
+                    "clinicId" to clinicId,
+                    "staffUids" to clinicStaffUids,
+                    "actorUid" to uid,
+                    "actorRole" to "ADMIN",
+                    "action" to "DOCTOR_REMOVED",
+                    "targetId" to doctorId,
+                    "details" to "Dr. $docName ($docCode) removed. Doctor number $docCode released for recycling.".take(300),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                )
+            ).await()
 
             syncClinicStaffRoster(clinicId)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.DELETE, path)
+            handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
     }
@@ -787,16 +893,17 @@ class ClinicRepository(
         val path = "clinics/$clinicId"
         return try {
             requireUserId()
-            db.collection("clinics").document(clinicId).update(
-                mapOf(
-                    "driveConnected" to connected,
-                    "driveAccountEmail" to email,
-                    "driveFolderName" to folderName,
-                    "autoBackupEnabled" to autoBackup,
-                    "driveLastBackupAt" to QueueBusinessRules.todayIstDateKey(),
-                    "updatedAt" to FieldValue.serverTimestamp(),
-                )
-            ).await()
+            val updates = mutableMapOf<String, Any>(
+                "driveConnected" to connected,
+                "driveAccountEmail" to email.trim(),
+                "driveFolderName" to folderName.trim(),
+                "autoBackupEnabled" to autoBackup,
+                "updatedAt" to FieldValue.serverTimestamp(),
+            )
+            if (!connected) {
+                updates["driveLastBackupAt"] = ""
+            }
+            db.collection("clinics").document(clinicId).update(updates).await()
             Result.success(Unit)
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
@@ -869,6 +976,372 @@ class ClinicRepository(
             Result.success(docRef.id)
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun upsertPatientFcmToken(
+        clinicId: String,
+        fcmToken: String,
+        notificationsPermitted: Boolean,
+    ): Result<Unit> {
+        val path = "clinics/$clinicId/patientTokens"
+        return try {
+            val uid = requireUserId()
+            require(clinicId.isNotBlank() && fcmToken.isNotBlank())
+            db.collection("clinics").document(clinicId)
+                .collection("patientTokens")
+                .document(uid)
+                .set(
+                    mapOf(
+                        "clinicId" to clinicId,
+                        "uid" to uid,
+                        "fcmToken" to fcmToken,
+                        "notificationsPermitted" to notificationsPermitted,
+                        "platform" to "ANDROID",
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    ),
+                    SetOptions.merge()
+                )
+                .await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun notifyNextPatientsInQueue(
+        clinic: Clinic,
+        doctor: DoctorProfile?,
+        currentApptId: String,
+        appointments: List<Appointment>,
+    ): Result<List<VoiceAlertLogRecord>> {
+        val path = "clinics/${clinic.id}/voiceAlertLogs"
+        return try {
+            requireUserId()
+            if (!clinic.voiceAlertsEnabled) {
+                return Result.success(emptyList())
+            }
+            val queueEventId = "turn_${doctor?.id?.ifBlank { "clinic" } ?: "clinic"}_${currentApptId.ifBlank { "next" }}"
+            val waiting = appointments.filter { appt ->
+                appt.id != currentApptId &&
+                    appt.queueStatusEnum() == QueueStatus.WAITING &&
+                    (doctor == null || appt.doctorId.isBlank() || appt.doctorId == doctor.id)
+            }
+            val nextTwo = QueueBusinessRules.findNextTwoEligiblePatients(waiting)
+                .filter { it.voiceAlertEventId != queueEventId }
+            if (nextTwo.isEmpty()) return Result.success(emptyList())
+
+            val callableTargets = nextTwo.mapIndexed { idx, appt ->
+                mapOf(
+                    "appointmentId" to appt.id,
+                    "queuePosition" to (idx + 1),
+                )
+            }
+            val data = mapOf(
+                "clinicId" to clinic.id,
+                "doctorId" to (doctor?.id ?: ""),
+                "queueEventId" to queueEventId,
+                "targets" to callableTargets,
+            )
+            val result = Firebase.functions(FUNCTIONS_REGION)
+                .getHttpsCallable("sendQueueVoiceAlerts")
+                .call(data)
+                .await()
+                .getData() as? Map<*, *>
+
+            val rawLogs = (result?.get("results") as? List<*>) ?: emptyList<Any>()
+            val records = rawLogs.mapNotNull { item ->
+                val map = item as? Map<*, *> ?: return@mapNotNull null
+                VoiceAlertLogRecord(
+                    id = map["logId"]?.toString().orEmpty(),
+                    clinicId = clinic.id,
+                    appointmentId = map["appointmentId"]?.toString().orEmpty(),
+                    doctorId = doctor?.id ?: "",
+                    patientName = map["patientName"]?.toString().orEmpty(),
+                    mobileNumber = map["mobileNumber"]?.toString().orEmpty(),
+                    queueNumber = (map["queueNumber"] as? Number)?.toLong() ?: 0L,
+                    queueLabel = map["queueLabel"]?.toString().orEmpty(),
+                    queuePosition = (map["queuePosition"] as? Number)?.toInt() ?: 1,
+                    announcementText = map["announcementText"]?.toString()
+                        ?: "ನಿಮ್ಮ ಸರದಿ ಬಂದಿದೆ, ದಯವಿಟ್ಟು ಸಿದ್ಧರಾಗಿ.",
+                    deliveryStatus = map["deliveryStatus"]?.toString() ?: "FAILED",
+                    audioPlayedLocally = false,
+                    fcmDispatched = (map["fcmDispatched"] as? Boolean) ?: false,
+                    timestamp = map["timestamp"]?.toString().orEmpty(),
+                )
+            }
+            Result.success(records)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun sendManualPatientVoiceAlert(
+        clinic: Clinic,
+        appointment: Appointment,
+        doctor: DoctorProfile?,
+    ): Result<VoiceAlertLogRecord> {
+        val path = "clinics/${clinic.id}/voiceAlertLogs"
+        return try {
+            requireUserId()
+            val queueEventId = "manual_${appointment.id}_${System.currentTimeMillis() / 1000L}"
+            val data = mapOf(
+                "clinicId" to clinic.id,
+                "doctorId" to (doctor?.id ?: appointment.doctorId),
+                "queueEventId" to queueEventId,
+                "targets" to listOf(
+                    mapOf(
+                        "appointmentId" to appointment.id,
+                        "queuePosition" to 1,
+                    )
+                ),
+            )
+            val result = Firebase.functions(FUNCTIONS_REGION)
+                .getHttpsCallable("sendQueueVoiceAlerts")
+                .call(data)
+                .await()
+                .getData() as? Map<*, *>
+
+            val first = ((result?.get("results") as? List<*>)?.firstOrNull() as? Map<*, *>)
+                ?: throw IllegalStateException("Push alert service did not return a delivery record.")
+            val record = VoiceAlertLogRecord(
+                id = first["logId"]?.toString().orEmpty(),
+                clinicId = clinic.id,
+                appointmentId = appointment.id,
+                doctorId = doctor?.id ?: appointment.doctorId,
+                patientName = first["patientName"]?.toString() ?: appointment.patientName,
+                mobileNumber = first["mobileNumber"]?.toString() ?: appointment.mobileNumber,
+                queueNumber = appointment.queueNumber,
+                queueLabel = first["queueLabel"]?.toString() ?: appointment.queueLabel(),
+                queuePosition = 1,
+                announcementText = first["announcementText"]?.toString()
+                    ?: "ನಿಮ್ಮ ಸರದಿ ಬಂದಿದೆ, ದಯವಿಟ್ಟು ಸಿದ್ಧರಾಗಿ.",
+                deliveryStatus = first["deliveryStatus"]?.toString() ?: "FAILED",
+                audioPlayedLocally = false,
+                fcmDispatched = (first["fcmDispatched"] as? Boolean) ?: false,
+                timestamp = first["timestamp"]?.toString().orEmpty(),
+            )
+            Result.success(record)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun performDriveBackup(
+        clinic: Clinic,
+        appointments: List<Appointment>,
+        patientRecords: List<PatientProfileRecord>,
+        accessToken: String,
+    ): Result<com.example.util.DriveBackupResult> {
+        val path = "clinics/${clinic.id}"
+        return try {
+            requireUserId()
+            require(clinic.id.isNotBlank())
+            require(accessToken.isNotBlank()) { "Connect Google Drive before running a backup." }
+            val hierarchyRes = com.example.util.GoogleDriveService.setupClinicFolderHierarchy(
+                accessToken = accessToken,
+                clinicName = clinic.clinicName
+            )
+            val hierarchy = hierarchyRes.getOrThrow()
+
+            val backupJson = com.example.util.GoogleDriveService.generatePatientDirectoryBackupJson(
+                clinic = clinic,
+                patients = patientRecords,
+                appointments = appointments
+            )
+            val backupCsv = com.example.util.GoogleDriveService.generatePatientDirectoryCsv(patientRecords)
+            val apptsCsv = com.example.util.GoogleDriveService.generateAppointmentsSummaryCsv(clinic, appointments)
+            val villageCsv = com.example.util.GoogleDriveService.generateVillageWiseReportCsv(patientRecords)
+
+            val timestampTag = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
+            val jsonFileName = "Patient_Directory_Backup_${timestampTag}.json"
+            val csvFileName = "Patient_Directory_${timestampTag}.csv"
+            val apptReportName = "Appointment_Summary_${timestampTag}.csv"
+            val villageReportName = "Village_Distribution_${timestampTag}.csv"
+
+            val jsonUpload = com.example.util.GoogleDriveService.uploadFile(
+                accessToken = accessToken,
+                folderId = hierarchy.backupsFolderId,
+                fileName = jsonFileName,
+                mimeType = "application/json",
+                contentBytes = backupJson.toByteArray(Charsets.UTF_8)
+            ).getOrThrow()
+
+            com.example.util.GoogleDriveService.uploadFile(
+                accessToken = accessToken,
+                folderId = hierarchy.dataExportsFolderId,
+                fileName = jsonFileName,
+                mimeType = "application/json",
+                contentBytes = backupJson.toByteArray(Charsets.UTF_8)
+            )
+
+            com.example.util.GoogleDriveService.uploadFile(
+                accessToken = accessToken,
+                folderId = hierarchy.backupsFolderId,
+                fileName = csvFileName,
+                mimeType = "text/csv",
+                contentBytes = backupCsv.toByteArray(Charsets.UTF_8)
+            )
+
+            com.example.util.GoogleDriveService.uploadFile(
+                accessToken = accessToken,
+                folderId = hierarchy.appointmentReportsFolderId,
+                fileName = apptReportName,
+                mimeType = "text/csv",
+                contentBytes = apptsCsv.toByteArray(Charsets.UTF_8)
+            )
+
+            com.example.util.GoogleDriveService.uploadFile(
+                accessToken = accessToken,
+                folderId = hierarchy.villageReportsFolderId,
+                fileName = villageReportName,
+                mimeType = "text/csv",
+                contentBytes = villageCsv.toByteArray(Charsets.UTF_8)
+            )
+
+            val nowDisplay = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date())
+            db.collection("clinics").document(clinic.id).update(
+                mapOf(
+                    "driveConnected" to true,
+                    "driveFolderName" to hierarchy.rootFolderName,
+                    "driveLastBackupAt" to nowDisplay,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            ).await()
+
+            Result.success(
+                com.example.util.DriveBackupResult(
+                    fileId = jsonUpload.id,
+                    fileName = jsonUpload.name,
+                    timestamp = nowDisplay,
+                    viewLink = jsonUpload.webViewLink,
+                    patientCount = patientRecords.size,
+                    appointmentCount = appointments.size,
+                )
+            )
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun listClinicDriveBackups(
+        clinic: Clinic,
+        accessToken: String,
+    ): Result<List<com.example.util.DriveBackupFileItem>> {
+        return try {
+            requireUserId()
+            require(accessToken.isNotBlank()) { "Connect Google Drive first." }
+            val hierarchyRes = com.example.util.GoogleDriveService.setupClinicFolderHierarchy(
+                accessToken = accessToken,
+                clinicName = clinic.clinicName
+            )
+            val hierarchy = hierarchyRes.getOrThrow()
+            val files = com.example.util.GoogleDriveService.listFolderFiles(accessToken, hierarchy.backupsFolderId).getOrThrow()
+            Result.success(files.filter { it.name.endsWith(".json", ignoreCase = true) || it.mimeType.contains("json") })
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun downloadAndValidateDriveBackup(
+        clinic: Clinic,
+        fileId: String,
+        accessToken: String,
+    ): Result<com.example.util.DriveRestoreValidation> {
+        return try {
+            requireUserId()
+            require(accessToken.isNotBlank()) { "Connect Google Drive first." }
+            val rawJson = com.example.util.GoogleDriveService.downloadFileText(accessToken, fileId).getOrThrow()
+            val validation = com.example.util.GoogleDriveService.validateBackupJson(rawJson)
+            if (!validation.isValid) {
+                return Result.failure(IllegalStateException(validation.errorMessage ?: "Invalid backup JSON."))
+            }
+            if (validation.clinicId != clinic.id) {
+                return Result.failure(
+                    IllegalStateException("Clinic isolation check failed: this backup belongs to clinic '${validation.clinicId}', not '${clinic.clinicName}'.")
+                )
+            }
+            Result.success(validation)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun restoreClinicBackupFromValidation(
+        clinic: Clinic,
+        validation: com.example.util.DriveRestoreValidation,
+    ): Result<Int> {
+        val path = "clinics/${clinic.id}/patientDirectory"
+        return try {
+            val uid = requireUserId()
+            require(validation.isValid && validation.clinicId == clinic.id) {
+                "Backup does not belong to clinic ${clinic.id}."
+            }
+            val root = JSONObject(validation.rawJson)
+            val patientsArr = root.optJSONArray("patients") ?: JSONArray()
+            val clinicRef = db.collection("clinics").document(clinic.id)
+            val dirCol = clinicRef.collection("patientDirectory")
+            val clinicSnap = clinicRef.get().await()
+            val staffUids = (clinicSnap.get("staffUids") as? List<*>)
+                ?.mapNotNull { it?.toString()?.takeIf { s -> s.isNotBlank() } }
+                ?.takeIf { it.isNotEmpty() } ?: listOf(uid)
+
+            var restoredCount = 0
+            val batch = db.batch()
+            for (i in 0 until minOf(patientsArr.length(), 400)) {
+                val obj = patientsArr.optJSONObject(i) ?: continue
+                val mobile = QueueBusinessRules.normalizeMobile(obj.optString("mobileNumber", ""))
+                val name = obj.optString("name", "").trim()
+                if (mobile.isBlank() || name.isBlank()) continue
+                val docId = "pat_$mobile"
+                batch.set(
+                    dirCol.document(docId),
+                    mapOf(
+                        "clinicId" to clinic.id,
+                        "patientId" to obj.optString("patientId", "PAT-${mobile.takeLast(4)}"),
+                        "name" to name.take(80),
+                        "mobileNumber" to mobile,
+                        "village" to obj.optString("village", "General").take(80),
+                        "registrationDate" to obj.optString("registrationDate", ""),
+                        "lastVisitDate" to obj.optString("lastVisitDate", ""),
+                        "whatsappConsent" to obj.optBoolean("whatsappConsent", true),
+                        "whatsappConsentDate" to obj.optString("whatsappConsentDate", ""),
+                        "recordStatus" to "ACTIVE",
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    ),
+                    SetOptions.merge()
+                )
+                restoredCount++
+            }
+            val auditRef = clinicRef.collection("auditLogs").document()
+            batch.set(
+                auditRef,
+                mapOf(
+                    "clinicId" to clinic.id,
+                    "staffUids" to staffUids,
+                    "actorUid" to uid,
+                    "actorRole" to "ADMIN",
+                    "action" to "DRIVE_BACKUP_RESTORED",
+                    "targetId" to clinic.id,
+                    "details" to "Restored $restoredCount patient directory record(s) from Drive backup (${validation.backupTimestamp})".take(300),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                )
+            )
+            batch.commit().await()
+            Result.success(restoredCount)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
             Result.failure(e)
         }
     }
