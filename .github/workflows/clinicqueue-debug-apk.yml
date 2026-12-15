@@ -25,6 +25,7 @@ jobs:
   build-debug:
     name: Build ClinicQueue Debug APK
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     steps:
       - name: Checkout source
