@@ -237,7 +237,11 @@ internal fun CollectionLedgerRowCard(appt: Appointment, strings: LocalizedString
                     Text("Ref: ${appt.paymentReference}", style = MaterialTheme.typography.labelSmall)
                 }
             }
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(
+                modifier = Modifier.widthIn(min = 112.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 PaymentStatusChip(status = appt.paymentStatusEnum(), strings = strings)
                 val displayAmt = when {
                     appt.paymentStatusEnum() == PaymentStatus.VERIFIED -> "${appt.paymentMethodEnum().name} ₹${appt.paidAmountInr}"
