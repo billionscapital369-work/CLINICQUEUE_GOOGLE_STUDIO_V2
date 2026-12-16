@@ -102,7 +102,7 @@ export async function getClinicSubdocument(env, clinicId, collection, documentId
 
 export async function listClinicDoctors(env, clinicId) {
   const result = await firestoreRequest(env, "clinics/" + encodeURIComponent(clinicId) + "/doctors?pageSize=100");
-  const doctors = (result?.documents || []).map(doc => ({ id: doc.name.split("/").pop(), ...decodeFirestoreFields(doc.fields || {}) }));
+  const doctors = (result?.documents || []).map(doc => ({ ...decodeFirestoreFields(doc.fields || {}), id: doc.name.split("/").pop() }));
   const activeDoctors = doctors.filter(doctor => doctor.active === true && doctor.isRemoved !== true);
   const clinic = await getClinic(env, clinicId);
   if (clinic?.doctorName && !doctors.some(doctor => doctor.id === "legacy-primary")) {
@@ -121,11 +121,11 @@ export async function listClinicDoctors(env, clinicId) {
 }
 export async function listAllClinicDoctorsRaw(env, clinicId) {
   const result = await firestoreRequest(env, "clinics/" + encodeURIComponent(clinicId) + "/doctors?pageSize=100");
-  return (result?.documents || []).map(doc => ({ id: doc.name.split("/").pop(), ...decodeFirestoreFields(doc.fields || {}) }));
+  return (result?.documents || []).map(doc => ({ ...decodeFirestoreFields(doc.fields || {}), id: doc.name.split("/").pop() }));
 }
 export async function listAllClinicReceptionistsRaw(env, clinicId) {
   const result = await firestoreRequest(env, "clinics/" + encodeURIComponent(clinicId) + "/receptionists?pageSize=100");
-  return (result?.documents || []).map(doc => ({ id: doc.name.split("/").pop(), ...decodeFirestoreFields(doc.fields || {}) }));
+  return (result?.documents || []).map(doc => ({ ...decodeFirestoreFields(doc.fields || {}), id: doc.name.split("/").pop() }));
 }
 export async function patchFirestoreDocument(env, path, fieldsObj, fieldPaths) {
   const params = fieldPaths.map(p => "updateMask.fieldPaths=" + encodeURIComponent(p)).join("&");
