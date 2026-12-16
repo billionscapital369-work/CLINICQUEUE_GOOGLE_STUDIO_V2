@@ -181,6 +181,7 @@ service cloud.firestore {
              (!('whatsappEnabled' in data) || data.whatsappEnabled is bool) &&
              (!('whatsappApiKey' in data) || (data.whatsappApiKey is string && data.whatsappApiKey.size() <= 200)) &&
              (!('voiceAlertsEnabled' in data) || data.voiceAlertsEnabled is bool) &&
+             (!('themeId' in data) || data.themeId in ['teal', 'chocolate-citrus', 'modern-vibrant', 'gold-navy']) &&
              data.minAdvanceInr is int && data.minAdvanceInr >= 0 && data.minAdvanceInr <= 50000 &&
              data.dailyCapacity is int && data.dailyCapacity >= 1 && data.dailyCapacity <= 500 &&
              data.sundayClosed is bool &&
@@ -215,6 +216,7 @@ service cloud.firestore {
              (!('whatsappEnabled' in data) || data.whatsappEnabled is bool) &&
              (!('whatsappApiKey' in data) || (data.whatsappApiKey is string && data.whatsappApiKey.size() <= 200)) &&
              (!('voiceAlertsEnabled' in data) || data.voiceAlertsEnabled is bool) &&
+             (!('themeId' in data) || data.themeId in ['teal', 'chocolate-citrus', 'modern-vibrant', 'gold-navy']) &&
              data.minAdvanceInr is int && data.minAdvanceInr >= 0 && data.minAdvanceInr <= 50000 &&
              data.dailyCapacity is int && data.dailyCapacity >= 1 && data.dailyCapacity <= 500 &&
              data.sundayClosed is bool &&
@@ -407,7 +409,7 @@ service cloud.firestore {
                 'workingDays', 'workingHours', 'clinicInfo', 'setupCompleted',
                 'minAdvanceInr', 'dailyCapacity', 'sundayClosed',
                 'driveConnected', 'driveAccountEmail', 'driveFolderName', 'driveLastBackupAt', 'autoBackupEnabled',
-                'whatsappEnabled', 'whatsappApiKey', 'voiceAlertsEnabled',
+                'whatsappEnabled', 'whatsappApiKey', 'voiceAlertsEnabled', 'themeId',
                 'doctorLocationStatus', 'consultationStatus', 'activeOperatingDate',
                 'currentQueueNumber', 'currentAppointmentId', 'extendedHoursNote', 'updatedAt'
               ]) &&
