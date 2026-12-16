@@ -306,7 +306,6 @@ const whatsappHref = (num?: string) => {
 
 export default function App() {
   const [ready, setReady] = useState(false);
-  const [uid, setUid] = useState("");
   const [error, setError] = useState("");
   const [syncWarning, setSyncWarning] = useState("");
   const [syncRetrying, setSyncRetrying] = useState(false);
@@ -347,7 +346,7 @@ export default function App() {
   const [booking, setBooking] = useState<Booking | null>(null);
   const [appointment, setAppointment] = useState<Appointment | null>(null);
   const [busy, setBusy] = useState(false);
-  const [actionBusyId, setActionBusyId] = useState("");
+  const [, setActionBusyId] = useState("");
 
   async function retryLiveSync() {
     if (!auth?.currentUser || syncRetrying) return;
@@ -364,7 +363,6 @@ export default function App() {
       if (outcome.kind === "refresh") {
         await signInWithCustomToken(auth, outcome.customToken);
       } else if (outcome.kind === "active") {
-        setUid(user.uid);
         setReady(true);
       } else if (!outcome.temporary) {
         setReady(false);
@@ -773,22 +771,6 @@ export default function App() {
     }
   }
 
-  async function cancelWaitingAppointment(appointmentId: string) {
-    if (!db || !clinicId || !appointmentId) return;
-    setActionBusyId(appointmentId);
-    try {
-      await updateDoc(doc(db, "clinics", clinicId, "appointments", appointmentId), {
-        queueStatus: "CANCELLED",
-        cancelledAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
-      });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not cancel appointment.");
-    } finally {
-      setActionBusyId("");
-    }
-  }
-
   if (!configured) {
     return (
       <main className="shell">
@@ -834,7 +816,6 @@ export default function App() {
                     if (outcome.kind === "refresh") {
                       await signInWithCustomToken(auth!, outcome.customToken);
                     } else if (outcome.kind === "active") {
-                      setUid(auth!.currentUser!.uid);
                       setBlockedTitle("Licence verification required");
                       setReady(true);
                     } else {
