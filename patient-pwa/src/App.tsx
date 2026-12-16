@@ -403,7 +403,6 @@ export default function App() {
           setError(outcome.message);
           return;
         }
-        setUid(user.uid);
         setError("");
         setBlockedTitle("Licence verification required");
         setReady(true);
@@ -420,7 +419,6 @@ export default function App() {
         void verifySession(user);
       } else {
         setReady(false);
-        setUid("");
         signInAnonymously(auth!).catch(e => {
           setBlockedTitle("Connection unavailable");
           setError(e instanceof Error ? e.message : "Could not start a patient session.");
