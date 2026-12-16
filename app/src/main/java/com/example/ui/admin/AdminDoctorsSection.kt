@@ -477,20 +477,29 @@ private fun DoctorDirectoryRow(
 ) {
     val thumb = remember(doctor.photoImageData) { ImageEncodingHelper.decodeBase64ImageBitmap(doctor.photoImageData) }
     Card(
+        modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = if (isOwnerDoctor) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+            containerColor = if (isOwnerDoctor) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
             else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
         ),
         border = if (isOwnerDoctor) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)) else null,
+        shape = RoundedCornerShape(18.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            // Keep the switch and avatar in their own compact row. The doctor's
+            // name and details get the full card width below, preventing the
+            // one-character-per-line layout seen on narrow Android screens.
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Box(
-                    modifier = Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+                    modifier = Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (thumb != null) {
@@ -499,68 +508,78 @@ private fun DoctorDirectoryRow(
                         Icon(Icons.Filled.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     }
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Surface(
+                        color = if (isOwnerDoctor) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
+                        shape = RoundedCornerShape(8.dp),
                     ) {
-                        Surface(
-                            color = if (isOwnerDoctor) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
-                            shape = RoundedCornerShape(6.dp),
-                        ) {
-                            Text(
-                                if (isOwnerDoctor) "Doctor No. 1 • Owner" else doctor.displayDoctorNumberLabel(),
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = TokenMonoFontFamily),
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            )
-                        }
                         Text(
-                            text = doctor.name,
-                            style = MaterialTheme.typography.titleMedium,
+                            if (isOwnerDoctor) "Doctor No. 1 • Owner" else doctor.displayDoctorNumberLabel(),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = TokenMonoFontFamily),
                             fontWeight = FontWeight.Bold,
-                            maxLines = 2,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                         )
                     }
-                    Text(
-                        listOfNotNull(
-                            doctor.designation.takeIf { it.isNotBlank() },
-                            doctor.specialization.takeIf { it.isNotBlank() },
-                            doctor.qualification.takeIf { it.isNotBlank() },
-                        ).joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Text(
-                        "${doctor.startTime}–${doctor.endTime} · " +
-                            doctor.workingDays.sorted().joinToString { listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat").getOrElse(it) { "?" } } +
-                            (if (doctor.uid.isNotBlank()) " · UID linked" else " · UID not linked"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
-                Switch(checked = doctor.active, onCheckedChange = onToggleActive, enabled = canEditSelected && !isBusy)
-            }
-            if (isOwnerDoctor) {
-                Text(
-                    "Permanent Doctor No. 1 • Protected from deletion and renumbering.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Medium,
-                )
-            } else {
-                Text(
-                    "Deactivating pauses bookings. Removing frees Doctor number for reuse.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Switch(
+                    checked = doctor.active,
+                    onCheckedChange = onToggleActive,
+                    enabled = canEditSelected && !isBusy,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+
+            // Deliberately outside the avatar/switch Row: always receives the
+            // complete available card width.
+            Text(
+                text = doctor.name,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                listOfNotNull(
+                    doctor.designation.takeIf { it.isNotBlank() },
+                    doctor.specialization.takeIf { it.isNotBlank() },
+                    doctor.qualification.takeIf { it.isNotBlank() },
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                "${doctor.startTime}–${doctor.endTime} · " +
+                    doctor.workingDays.sorted().joinToString { listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat").getOrElse(it) { "?" } } +
+                    (if (doctor.uid.isNotBlank()) " · UID linked" else " · UID not linked"),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                if (isOwnerDoctor) {
+                    "Permanent Doctor No. 1 • Protected from deletion and renumbering."
+                } else {
+                    "Deactivating pauses bookings. Removing frees Doctor number for reuse."
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = if (isOwnerDoctor) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = if (isOwnerDoctor) FontWeight.Medium else FontWeight.Normal,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 TextButton(enabled = canEditSelected && !isBusy, onClick = onEdit) {
-                    Text(if (isOwnerDoctor) "Add / Edit Doctor Profile" else "Edit Profile")
+                    Text(if (isOwnerDoctor) "Add / Edit Doctor Profile" else "Edit Profile", maxLines = 1)
                 }
                 if (onRemove != null) {
                     TextButton(
@@ -568,7 +587,7 @@ private fun DoctorDirectoryRow(
                         onClick = onRemove,
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     ) {
-                        Text("Remove Doctor")
+                        Text("Remove Doctor", maxLines = 1)
                     }
                 }
             }
