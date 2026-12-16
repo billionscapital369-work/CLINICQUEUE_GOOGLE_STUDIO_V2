@@ -515,7 +515,9 @@ export default function App() {
     };
   }, [ready, requestedClinicId]);
 
-  // 3. Real-time Doctors directory subscription + REST fallback
+  // 3. Keep the Patient PWA doctor directory aligned with the Android patient flow.
+  // The licensed API is authoritative; a parallel Firestore listener could overwrite
+  // its complete result with a partial client-side snapshot.
   useEffect(() => {
     if (!clinicId || !ready || !auth?.currentUser) {
       setDoctors([]);
@@ -528,13 +530,17 @@ export default function App() {
 
     const loadDoctorsRest = async () => {
       try {
+        const user = auth?.currentUser;
+        if (!user) return;
         const response = await fetch(
           CLINIC_API_URL + "/v1/clinics/" + encodeURIComponent(clinicId) + "/doctors",
-          { headers: { Authorization: "Bearer " + (await auth!.currentUser!.getIdToken()) } }
+          { headers: { Authorization: "Bearer " + (await user.getIdToken()) } }
         );
         if (!response.ok) throw new Error("Doctor directory unavailable (" + response.status + ").");
         const data = (await response.json()) as { doctors: Doctor[] };
-        const activeDocs = sortDoctorsWithDoctor1First((data.doctors || []).filter(d => d.active === true && d.isRemoved !== true));
+        const activeDocs = sortDoctorsWithDoctor1First(
+          (data.doctors || []).filter(d => d.active === true && d.isRemoved !== true)
+        );
         if (!disposed) {
           setDoctors(activeDocs);
           setDoctorsLoaded(true);
@@ -548,34 +554,12 @@ export default function App() {
         }
       }
     };
-    void loadDoctorsRest();
 
-    if (!db) return () => { disposed = true; };
-    const q = query(collection(db, "clinics", clinicId, "doctors"), where("active", "==", true));
-    const unsub = onSnapshot(
-      q,
-      snap => {
-        if (disposed) return;
-        const rows = sortDoctorsWithDoctor1First(
-          snap.docs
-            .map(d => ({ id: d.id, ...(d.data() as Omit<Doctor, "id">) }))
-            .filter(d => d.active === true && d.isRemoved !== true)
-        );
-        setDoctors(rows);
-        setDoctorsLoaded(true);
-        setDoctorError("");
-        setDoctorId(curr => (rows.some(d => d.id === curr) ? curr : rows[0]?.id || ""));
-      },
-      error => {
-        if (disposed) return;
-        setSyncWarning(error?.code === "permission-denied"
-          ? "Live doctor updates need a fresh licensed session. Retry live sync."
-          : "Live doctor updates are temporarily unavailable. Retry live sync.");
-      }
-    );
+    void loadDoctorsRest();
+    const refreshId = window.setInterval(() => { void loadDoctorsRest(); }, 30_000);
     return () => {
       disposed = true;
-      unsub();
+      window.clearInterval(refreshId);
     };
   }, [clinicId, ready, syncRetryVersion]);
 
