@@ -18,35 +18,55 @@ object ImageEncodingHelper {
         uri: Uri,
         maxDimensionPx: Int = 512,
         maxDataUrlChars: Int = 350_000,
+        cropToSquare: Boolean = false,
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val resolver = context.contentResolver
+            // Read the provider stream once. Some photo-picker/cloud providers do not
+            // reliably reopen the same URI for a second decode pass.
+            val imageBytes = resolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: resolver.openAssetFileDescriptor(uri, "r")?.use { descriptor ->
+                    descriptor.createInputStream().use { it.readBytes() }
+                }
+                ?: throw IllegalStateException("Unable to open the selected image. Please choose the photo again or select it from your device gallery.")
+
+            require(imageBytes.isNotEmpty()) { "The selected image is empty. Please choose another image." }
+
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            resolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, bounds)
-            } ?: throw IllegalStateException("Unable to read selected image.")
-
-            val srcWidth = bounds.outWidth
-            val srcHeight = bounds.outHeight
-            require(srcWidth > 0 && srcHeight > 0) { "Selected file is not a valid image." }
-
-            var sampleSize = 1
-            while (max(srcWidth / sampleSize, srcHeight / sampleSize) > maxDimensionPx * 2) {
-                sampleSize *= 2
+            BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size, bounds)
+            require(bounds.outWidth > 0 && bounds.outHeight > 0) {
+                "This file could not be decoded as an image. Please select a JPG or PNG photo."
             }
 
-            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-            var bitmap = resolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, decodeOpts)
-            } ?: throw IllegalStateException("Unable to decode selected image.")
+            var sampleSize = 1
+            while (max(bounds.outWidth / sampleSize, bounds.outHeight / sampleSize) > maxDimensionPx * 2) {
+                sampleSize *= 2
+            }
+            val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            var bitmap = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size, options)
+                ?: throw IllegalStateException("Unable to decode the selected image. Please try another JPG or PNG file.")
 
             try {
+                if (cropToSquare) {
+                    val side = minOf(bitmap.width, bitmap.height)
+                    val left = (bitmap.width - side) / 2
+                    val top = (bitmap.height - side) / 2
+                    val square = Bitmap.createBitmap(bitmap, left, top, side, side)
+                    if (square !== bitmap) {
+                        bitmap.recycle()
+                        bitmap = square
+                    }
+                }
+
                 val maxSide = max(bitmap.width, bitmap.height)
                 if (maxSide > maxDimensionPx) {
                     val scale = maxDimensionPx.toFloat() / maxSide.toFloat()
-                    val scaledW = (bitmap.width * scale).roundToInt().coerceAtLeast(1)
-                    val scaledH = (bitmap.height * scale).roundToInt().coerceAtLeast(1)
-                    val scaled = Bitmap.createScaledBitmap(bitmap, scaledW, scaledH, true)
+                    val scaled = Bitmap.createScaledBitmap(
+                        bitmap,
+                        (bitmap.width * scale).roundToInt().coerceAtLeast(1),
+                        (bitmap.height * scale).roundToInt().coerceAtLeast(1),
+                        true,
+                    )
                     if (scaled !== bitmap) {
                         bitmap.recycle()
                         bitmap = scaled
@@ -55,7 +75,7 @@ object ImageEncodingHelper {
 
                 val baos = ByteArrayOutputStream()
                 var encoded = ""
-                for (quality in listOf(82, 72, 60, 48)) {
+                for (quality in listOf(84, 74, 64, 54, 44)) {
                     baos.reset()
                     bitmap.compress(Bitmap.CompressFormat.JPEG, quality, baos)
                     val candidate = "data:image/jpeg;base64," + Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
@@ -64,27 +84,12 @@ object ImageEncodingHelper {
                         break
                     }
                 }
-                if (encoded.isEmpty()) {
-                    // Final shrink step for unusually dense images
-                    val halfW = (bitmap.width / 2).coerceAtLeast(64)
-                    val halfH = (bitmap.height / 2).coerceAtLeast(64)
-                    val smaller = Bitmap.createScaledBitmap(bitmap, halfW, halfH, true)
-                    if (smaller !== bitmap) {
-                        bitmap.recycle()
-                        bitmap = smaller
-                    }
-                    baos.reset()
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 55, baos)
-                    encoded = "data:image/jpeg;base64," + Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
-                }
-                require(encoded.length <= maxDataUrlChars) {
-                    "Selected image is too large even after compression. Choose a simpler image."
+                require(encoded.isNotEmpty()) {
+                    "The selected image is too large after compression. Please choose a smaller image."
                 }
                 encoded
             } finally {
-                if (!bitmap.isRecycled) {
-                    bitmap.recycle()
-                }
+                if (!bitmap.isRecycled) bitmap.recycle()
             }
         }
     }
