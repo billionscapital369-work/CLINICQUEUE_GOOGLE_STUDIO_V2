@@ -221,6 +221,7 @@ fun DoctorLiveStatusCard(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = locFg,
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
@@ -252,7 +253,7 @@ fun DoctorLiveStatusCard(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = consultFg,
-                        modifier = Modifier.testTag("live_consultation_banner_text"),
+                        modifier = Modifier.weight(1f).testTag("live_consultation_banner_text"),
                     )
                 }
             }
@@ -414,6 +415,7 @@ fun PaymentStatusChip(
                 color = fg,
                 maxLines = 1,
                 softWrap = false,
+                modifier = Modifier.weight(1f),
             )
         }
     }

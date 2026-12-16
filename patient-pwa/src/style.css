@@ -180,44 +180,58 @@ input:focus, select:focus { border-color: var(--brand); box-shadow: 0 0 0 3px #2
 }
 
 
-/* Responsive text safety: keep writing horizontal and wrap at word boundaries. */
-html, body, #root, button, input, select, textarea {
-  writing-mode: horizontal-tb;
+
+/* Global narrow-screen text and control layout safeguards. */
+*, *::before, *::after {
+  box-sizing: border-box;
+  writing-mode: horizontal-tb !important;
+  text-orientation: mixed;
+  min-width: 0;
 }
-body, button, input, select, textarea {
+body, #root { width: 100%; max-width: 100%; }
+body, p, span, strong, label, h1, h2, h3, small, a {
   word-break: normal;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
+}
+button, input, select, textarea {
+  writing-mode: horizontal-tb !important;
+  word-break: normal;
+  max-width: 100%;
 }
 button, .primary, .secondary, .danger-btn, .link-button {
-  max-width: 100%;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   white-space: normal;
   line-height: 1.35;
   text-align: center;
+  overflow-wrap: anywhere;
 }
-button *, .primary *, .secondary *, .danger-btn * {
-  writing-mode: horizontal-tb;
-  word-break: normal;
-}
-.panel, .doctor-card, .doctor-identity, .booking-item, .booking-item-top > div {
-  min-width: 0;
-}
-.doctor-name-row {
-  min-width: 0;
-  row-gap: 6px;
-}
+.panel, .doctor-card, .doctor-card-top, .doctor-identity, .booking-item,
+.booking-item-top, .booking-item-top > div, .booking-item-meta, .booking-actions,
+.payment, .clinic-brand-row, .clinic-details-grid { min-width: 0; max-width: 100%; }
+.doctor-card-top { align-items: flex-start; }
+.doctor-identity { flex: 1 1 0; }
 .code-badge, .status-pill, .secure, .token-mini {
   display: inline-flex;
   align-items: center;
-  white-space: nowrap;
-  flex: 0 0 auto;
+  justify-content: center;
+  flex: 0 1 auto;
   max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
 }
-.doctor-card, .doctor-card * {
-  overflow-wrap: break-word;
-}
-@media (max-width: 380px) {
-  .doctor-grid { grid-template-columns: minmax(0, 1fr); }
+.booking-item-top > div { flex: 1 1 150px; }
+.booking-actions > button { flex: 1 1 130px; }
+@media (max-width: 560px) {
+  .shell { padding-left: 12px; padding-right: 12px; }
   .panel { padding: 14px; }
+  .top, .clinic-brand-row { align-items: flex-start; }
+  .doctor-grid { grid-template-columns: minmax(0, 1fr); }
   .doctor-card { padding: 12px; }
-  .booking-actions > button { flex: 1 1 130px; }
+  .doctor-card-top { gap: 10px; }
+  .payment > div { flex: 1 1 160px; }
 }
