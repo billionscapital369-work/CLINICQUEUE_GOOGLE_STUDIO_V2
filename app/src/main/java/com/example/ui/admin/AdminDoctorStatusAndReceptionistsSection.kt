@@ -277,7 +277,11 @@ internal fun AdminReceptionistsSectionCard(
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                     )
                                 }
-                                Text(rec.name, fontWeight = FontWeight.Bold)
+                                Text(
+                                    rec.name,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f),
+                                )
                             }
                             if (rec.email.isNotBlank()) Text(rec.email, style = MaterialTheme.typography.bodySmall)
                             if (rec.contactNumber.isNotBlank()) Text(rec.contactNumber, style = MaterialTheme.typography.bodySmall)
