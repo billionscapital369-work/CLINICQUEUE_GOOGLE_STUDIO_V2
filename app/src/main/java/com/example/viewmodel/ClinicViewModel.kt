@@ -556,6 +556,20 @@ class ClinicViewModel(
         }
     }
 
+    fun updateClinicTheme(clinic: Clinic, themeId: String) {
+        if (_isBusy.value || themeId == clinic.themeId) return
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = repository.updateClinicThemeSettings(clinic.id, themeId)
+            _isBusy.value = false
+            result.onSuccess {
+                emitFeedback("Clinic theme updated for Android and Patient Portal.", isError = false)
+            }.onFailure {
+                emitFeedback(it.message ?: "Unable to update clinic theme.", isError = true)
+            }
+        }
+    }
+
     fun updateClinicDrive(clinic: Clinic, connected: Boolean, email: String, folderName: String, autoBackup: Boolean) {
         if (_isBusy.value) return
         viewModelScope.launch {
