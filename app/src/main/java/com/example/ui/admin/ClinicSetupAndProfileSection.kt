@@ -267,7 +267,7 @@ internal fun ClinicProfileAndSetupCard(
     val logoImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
             scope.launch {
-                ImageEncodingHelper.encodeImageUriToDataUrl(context, uri)
+                ImageEncodingHelper.encodeImageUriToDataUrl(context, uri, cropToSquare = true)
                     .onSuccess { logoImageData = it }
                     .onFailure { Toast.makeText(context, it.message ?: "Could not load clinic logo.", Toast.LENGTH_LONG).show() }
             }
