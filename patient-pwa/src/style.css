@@ -7,6 +7,7 @@
   --brand: #087f8c;
   --brand-strong: #065b66;
   --brand-highlight: #2a9d98;
+  --accent-secondary: #2a9d98;
   --navy: #173b57;
   --text: #172b3a;
   --muted: #526a78;
@@ -26,14 +27,14 @@
   --danger-border: #f1c7c3;
 }
 :root[data-theme="chocolate-citrus"] {
-  --brand: #653321; --brand-strong: #4a2418; --brand-highlight: #e98220;
+  --brand: #653321; --brand-strong: #4a2418; --brand-highlight: #e98220; --accent-secondary: #f2cf72;
   --navy: #4a2418; --text: #38271f; --muted: #756052;
   --surface: #fffcf6; --background: #fff7eb; --surface-soft: #f3e6d6;
   --border: #d9c4ae; --border-strong: #b99a7a;
   --focus-ring: #65332126; --panel-shadow: #4a24180a;
 }
 :root[data-theme="modern-vibrant"] {
-  --brand: #a60e35; --brand-strong: #870a2b; --brand-highlight: #fea24f;
+  --brand: #a60e35; --brand-strong: #870a2b; --brand-highlight: #fea24f; --accent-secondary: #10bbc3;
   --navy: #051a2d; --text: #20232d; --muted: #5d6672;
   --surface: #ffffff; --background: #fff7f8; --surface-soft: #f5e7eb;
   --border: #d9c5cc; --border-strong: #068187;
@@ -42,7 +43,7 @@
   --focus-ring: #a60e3526; --panel-shadow: #051a2d0a;
 }
 :root[data-theme="gold-navy"] {
-  --brand: #14213d; --brand-strong: #0b1630; --brand-highlight: #fca311;
+  --brand: #14213d; --brand-strong: #0b1630; --brand-highlight: #fca311; --accent-secondary: #e5e5e5;
   --navy: #14213d; --text: #000000; --muted: #596273;
   --surface: #ffffff; --background: #f5f6f8; --surface-soft: #e5e5e5;
   --border: #c7ccd4; --border-strong: #9ca3af;
@@ -90,7 +91,7 @@ body { margin: 0; background: var(--background); color: var(--text); }
 .step { display: flex; gap: 12px; align-items: center; margin-bottom: 16px; }
 .step > span {
   display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
-  background: var(--surface-soft); color: var(--brand-strong); font-weight: 800; flex-shrink: 0;
+  background: var(--accent-secondary); color: var(--navy); font-weight: 800; flex-shrink: 0;
 }
 .step > div { flex: 1 1 0; min-width: 0; }
 .step h2, .step p { overflow-wrap: break-word; word-break: normal; }
