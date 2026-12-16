@@ -72,6 +72,14 @@
         {
           "client_id": "957626701621-h880tvericmngcgn01r4l3cov7n5r62c.apps.googleusercontent.com",
           "client_type": 3
+        },
+        {
+          "client_id": "957626701621-6binfcnokjd41r6vgda35rj12naje331.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.clinicqueue.mvrkpx",
+            "certificate_hash": "c9478259a4e57ea2bba7e1125055d257ab1856f3"
+          }
         }
       ],
       "api_key": [
