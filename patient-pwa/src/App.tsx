@@ -36,6 +36,7 @@ type Clinic = {
   dailyCapacity?: number;
   sundayClosed?: boolean;
   active: boolean;
+  themeId?: string;
   consultationStatus?: string;
   currentQueueNumber?: number;
   currentAppointmentId?: string;
@@ -312,6 +313,13 @@ export default function App() {
   const [clinicsLoaded, setClinicsLoaded] = useState(false);
   const clinic = clinics.length === 1 ? clinics[0] : undefined;
   const clinicId = clinic?.id || "";
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = clinic?.themeId || "teal";
+    return () => {
+      delete document.documentElement.dataset.theme;
+    };
+  }, [clinic?.themeId]);
 
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [doctorsLoaded, setDoctorsLoaded] = useState(false);
