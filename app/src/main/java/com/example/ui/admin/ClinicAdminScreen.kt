@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.LocalHospital
 import androidx.compose.material.icons.filled.MedicalServices
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -129,6 +130,7 @@ fun ClinicAdminScreen(
     onConfirmDriveBackupRestore: ((Clinic, DriveRestoreValidation, (Result<Int>) -> Unit) -> Unit)? = null,
     onUpdateWhatsAppSettings: (Clinic, Boolean, String) -> Unit,
     onUpdateVoiceAlerts: (Clinic, Boolean) -> Unit,
+    onSelectTheme: (Clinic, String) -> Unit,
     onSendCampaign: (Clinic, String, String, String) -> Unit,
 ) {
     val createNewMode = selectedClinic == null
@@ -178,6 +180,13 @@ fun ClinicAdminScreen(
                         leadingIcon = { Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(18.dp)) },
                         label = { Text("Outreach & Drive") },
                         modifier = Modifier.testTag("admin_tab_outreach"),
+                    )
+                    FilterChip(
+                        selected = adminSection == 5,
+                        onClick = { adminSection = 5 },
+                        leadingIcon = { Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        label = { Text("Appearance") },
+                        modifier = Modifier.testTag("admin_tab_appearance"),
                     )
                 }
             }
@@ -289,6 +298,17 @@ fun ClinicAdminScreen(
                                     recs,
                                 )
                             },
+                        )
+                    }
+                }
+
+                if (!createNewMode && selectedClinic != null && adminSection == 5) {
+                    item(key = "admin_appearance_card") {
+                        AdminAppearanceSectionCard(
+                            selectedClinic = selectedClinic,
+                            canEditSelected = canEditSelected,
+                            isBusy = isBusy,
+                            onSelectTheme = onSelectTheme,
                         )
                     }
                 }
