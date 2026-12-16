@@ -470,51 +470,11 @@ export default function App() {
     };
     void loadViaRest();
 
-    if (!db) return () => { disposed = true; };
-    if (requestedClinicId) {
-      const clinicRef = doc(db, "clinics", requestedClinicId);
-      const unsub = onSnapshot(
-        clinicRef,
-        snap => {
-          if (disposed) return;
-          const data = snap.exists() ? ({ id: snap.id, ...(snap.data() as Omit<Clinic, "id">) }) : null;
-          if (data?.active === true) {
-            setClinics([data]);
-            setClinicsLoaded(true);
-            setError("");
-          } else {
-            setClinics([]);
-            setClinicsLoaded(true);
-            setError("The clinic link is invalid, or this clinic is inactive. Please contact the clinic.");
-          }
-        },
-        e => {
-          if (!disposed) setError("Live clinic updates unavailable: " + e.message + ". The booking portal will use the secure clinic API.");
-        }
-      );
-      return () => {
-        disposed = true;
-        unsub();
-      };
-    }
-
-    const q = query(collection(db, "clinics"), where("active", "==", true));
-    const unsub = onSnapshot(
-      q,
-      snap => {
-        if (disposed) return;
-        const rows = snap.docs.map(d => ({ id: d.id, ...(d.data() as Omit<Clinic, "id">) }));
-        setClinics(rows);
-        setClinicsLoaded(true);
-        setError("");
-      },
-      e => {
-        if (!disposed) setError("Live clinic directory unavailable: " + e.message + ". Retrying through the clinic API.");
-      }
-    );
+    // Clinic discovery is served by the authenticated Clinic API. Do not query the
+    // clinic document directly from the public PWA: Firestore rules intentionally
+    // restrict reads of inactive/unregistered clinic records and would mask API results.
     return () => {
       disposed = true;
-      unsub();
     };
   }, [ready, requestedClinicId]);
 
