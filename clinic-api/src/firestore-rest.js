@@ -55,8 +55,27 @@ export async function firestoreRequest(env, path, init = {}) {
   const response = await fetch(url, {
     ...init, headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", ...(init.headers || {}) }
   });
-  if (response.status === 404) return null;
-  if (!response.ok) throw new Error("FIRESTORE_REQUEST_FAILED");
+  if (response.status === 404) {
+    let serviceAccount = "unknown";
+    try { serviceAccount = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON || "{}").client_email || "unknown"; } catch {}
+    console.warn("Firestore document not found", {
+      status: response.status,
+      project,
+      database,
+      path,
+      serviceAccount
+    });
+    return null;
+  }
+  if (!response.ok) {
+    console.error("Firestore REST request failed", {
+      status: response.status,
+      project,
+      database,
+      path
+    });
+    throw new Error("FIRESTORE_REQUEST_FAILED");
+  }
   if (response.status === 204) return {};
   return response.json();
 }
