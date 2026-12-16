@@ -17,14 +17,16 @@ data class ClinicThemeOption(
     val primary: Color,
     val secondary: Color,
     val tertiary: Color,
+    val accent: Color,
+    val supporting: Color,
     val surface: Color,
 )
 
 val ClinicThemeOptions = listOf(
-    ClinicThemeOption("teal", "Healthcare Teal", "Existing teal, deep-blue and white clinic theme.", Color(0xFF087F8C), Color(0xFF173B57), Color(0xFF2A9D98), Color.White),
-    ClinicThemeOption("chocolate-citrus", "Chocolate & Citrus", "Warm chocolate brown with orange, cream and soft yellow accents.", Color(0xFF653321), Color(0xFFE98220), Color(0xFFF2CF72), Color(0xFFFFFCF6)),
-    ClinicThemeOption("modern-vibrant", "Modern Vibrant", "Crimson, sunset orange, aqua and deep navy.", Color(0xFFA60E35), Color(0xFF051A2D), Color(0xFF10BBC3), Color.White),
-    ClinicThemeOption("gold-navy", "Gold & Navy", "Minimal white and grey surfaces with gold and navy accents.", Color(0xFF14213D), Color(0xFFFCA311), Color(0xFFE5E5E5), Color.White),
+    ClinicThemeOption("teal", "Healthcare Teal", "Existing teal, deep-blue and white clinic theme.", Color(0xFF087F8C), Color(0xFF173B57), Color(0xFF2A9D98), Color(0xFF62C5C2), Color(0xFF173B57), Color.White),
+    ClinicThemeOption("chocolate-citrus", "Chocolate & Citrus", "Warm chocolate brown with orange, cream and soft yellow accents.", Color(0xFF653321), Color(0xFFE98220), Color(0xFFF2CF72), Color(0xFFD9B99B), Color(0xFF3A2118), Color(0xFFFFFCF6)),
+    ClinicThemeOption("modern-vibrant", "Modern Vibrant", "Crimson, sunset orange, aqua, teal green and deep navy.", Color(0xFFA60E35), Color(0xFF051A2D), Color(0xFF10BBC3), Color(0xFFFEA24F), Color(0xFF068187), Color.White),
+    ClinicThemeOption("gold-navy", "Gold & Navy", "Minimal white and grey surfaces with gold and navy accents.", Color(0xFF14213D), Color(0xFFFCA311), Color(0xFFE5E5E5), Color(0xFF000000), Color(0xFF000000), Color.White),
 )
 
 private val ClinicShapes = Shapes(
@@ -58,7 +60,7 @@ private fun clinicLightColorScheme(themeId: String) = when (themeId) {
         background = Color(0xFFFFF7F8), onBackground = Color(0xFF20232D),
         surface = Color.White, onSurface = Color(0xFF20232D),
         surfaceVariant = Color(0xFFF5E7EB), onSurfaceVariant = Color(0xFF5D6672),
-        outline = Color(0xFFD9C5CC), error = StatusUnavailableRed, errorContainer = StatusUnavailableContainer,
+        outline = Color(0xFF068187), inversePrimary = Color(0xFFFEA24F), error = StatusUnavailableRed, errorContainer = StatusUnavailableContainer,
     )
     "gold-navy" -> lightColorScheme(
         primary = Color(0xFF14213D), onPrimary = Color.White,
@@ -103,7 +105,7 @@ private fun clinicDarkColorScheme(themeId: String) = when (themeId) {
         tertiary = Color(0xFF63DDE1), background = Color(0xFF111923),
         surface = Color(0xFF1A2531), surfaceVariant = Color(0xFF293744),
         onSurface = Color(0xFFF6F3F5), onSurfaceVariant = Color(0xFFC6BFC5),
-        outline = Color(0xFF56616D), error = StatusUnavailableRed,
+        outline = Color(0xFF4CBFC3), inversePrimary = Color(0xFFFEA24F), error = StatusUnavailableRed,
     )
     "gold-navy" -> darkColorScheme(
         primary = Color(0xFFFCA311), onPrimary = Color(0xFF251700),
