@@ -1,8 +1,13 @@
 name: Deploy patient PWA to Firebase Hosting
 
 on:
-  # Production publication is deliberately manual and restricted to the Licensed branch.
+  # Production publication is restricted to the Licensed branch.
   workflow_dispatch:
+  push:
+    branches: [clinicqueue-licensed]
+    paths:
+      - "patient-pwa/**"
+      - ".github/workflows/firebase-hosting-deploy.yml"
 
 permissions:
   contents: read
