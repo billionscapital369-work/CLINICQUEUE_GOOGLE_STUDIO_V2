@@ -500,7 +500,10 @@ private fun DoctorDirectoryRow(
                     }
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         Surface(
                             color = if (isOwnerDoctor) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
                             shape = RoundedCornerShape(6.dp),
@@ -510,10 +513,18 @@ private fun DoctorDirectoryRow(
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = TokenMonoFontFamily),
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             )
                         }
-                        Text(doctor.name, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = doctor.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                     Text(
                         listOfNotNull(
