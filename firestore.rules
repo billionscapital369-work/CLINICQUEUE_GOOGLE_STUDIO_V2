@@ -449,7 +449,7 @@ service cloud.firestore {
                          'workingDays', 'workingHours', 'clinicInfo', 'setupCompleted',
                          'minAdvanceInr', 'dailyCapacity', 'sundayClosed',
                          'driveConnected', 'driveAccountEmail', 'driveFolderName', 'driveLastBackupAt', 'autoBackupEnabled',
-                         'whatsappEnabled', 'whatsappApiKey', 'voiceAlertsEnabled',
+                         'whatsappEnabled', 'whatsappApiKey', 'voiceAlertsEnabled', 'themeId',
                          'doctorLocationStatus', 'consultationStatus', 'activeOperatingDate',
                          'currentQueueNumber', 'currentAppointmentId', 'extendedHoursNote',
                          'createdAt', 'updatedAt'
