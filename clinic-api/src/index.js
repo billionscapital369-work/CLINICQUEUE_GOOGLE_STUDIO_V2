@@ -62,7 +62,7 @@ const clinicPublicFields = [
   "clinicName", "townOrCity", "logoImageData", "address", "contactNumber", "whatsappNumber",
   "email", "workingDays", "workingHours", "clinicInfo", "setupCompleted",
   "doctorName", "doctorSpecialization", "upiId", "upiPayeeName", "upiQrImageData",
-  "minAdvanceInr", "active", "consultationStatus", "currentQueueNumber", "currentAppointmentId",
+  "minAdvanceInr", "active", "themeId", "consultationStatus", "currentQueueNumber", "currentAppointmentId",
   "dailyCapacity", "sundayClosed"
 ];
 
