@@ -82,7 +82,15 @@
           "client_type": 1,
           "android_info": {
             "package_name": "com.aistudio.clinicqueue.mvrkpx",
-            "certificate_hash": "61b90e191cc8c5e7b925811aaee87dcff3adbf33"
+            "certificate_hash": "61b90e191cc8c5e7b925811aee87dcff3adbf33"
+          }
+        },
+        {
+          "client_id": "957626701621-ln6grohkjdrghd79affh85gd5p8d6adq.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.clinicqueue.mvrkpx",
+            "certificate_hash": "99aed97a59f0ef0022f5642008331ed86034f8af"
           }
         },
         {
