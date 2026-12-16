@@ -80,7 +80,7 @@ fun AdminAppearanceSectionCard(
                         Text(option.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(modifier = Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            listOf(option.primary, option.secondary, option.tertiary, option.surface).forEach { swatch ->
+                            listOf(option.primary, option.secondary, option.tertiary, option.accent, option.supporting, option.surface).forEach { swatch ->
                                 Surface(
                                     modifier = Modifier.size(24.dp),
                                     shape = CircleShape,
