@@ -30,6 +30,30 @@
           }
         },
         {
+          "client_id": "957626701621-65lmq570a6flhnec722ilb0bseom2m3i.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.clinicqueue.mvrkpx",
+            "certificate_hash": "e6442a57cccfb31a9136c956f01531bc69fd4ac8"
+          }
+        },
+        {
+          "client_id": "957626701621-6binfcnokjd41r6vgda35rj12naje331.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.clinicqueue.mvrkpx",
+            "certificate_hash": "c9478259a4e57ea2bba7e1125055d257ab1856f3"
+          }
+        },
+        {
+          "client_id": "957626701621-7a2sda5up4f2s2hrc8rad5i0b5hq1j1p.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.clinicqueue.mvrkpx",
+            "certificate_hash": "dd756d9bc9a38ec31645fd86dc6f94da1fc93077"
+          }
+        },
+        {
           "client_id": "957626701621-clpb90ts6llusea222kb9h50ebf8212d.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
@@ -62,6 +86,14 @@
           }
         },
         {
+          "client_id": "957626701621-mqdl2qs73dbsbsuts5bqa4i9uif0609s.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.clinicqueue.mvrkpx",
+            "certificate_hash": "a4f6a5e19dfb2ea909138da5cbb513e73c759475"
+          }
+        },
+        {
           "client_id": "957626701621-oaj4dt1ruhgedikvjopkvjm98oudahts.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
@@ -72,14 +104,6 @@
         {
           "client_id": "957626701621-h880tvericmngcgn01r4l3cov7n5r62c.apps.googleusercontent.com",
           "client_type": 3
-        },
-        {
-          "client_id": "957626701621-6binfcnokjd41r6vgda35rj12naje331.apps.googleusercontent.com",
-          "client_type": 1,
-          "android_info": {
-            "package_name": "com.aistudio.clinicqueue.mvrkpx",
-            "certificate_hash": "c9478259a4e57ea2bba7e1125055d257ab1856f3"
-          }
         }
       ],
       "api_key": [
