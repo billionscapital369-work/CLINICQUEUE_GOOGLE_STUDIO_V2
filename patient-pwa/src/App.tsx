@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { initializeApp, getApps, type FirebaseApp } from "firebase/app";
 import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged, type Auth } from "firebase/auth";
+import { getFunctions, httpsCallable } from "firebase/functions";
 import {
   getFirestore,
   collection,
@@ -465,51 +466,48 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [ready]);
 
-  // 2. Resolve the clinic selected by the shared URL, or retain single-clinic discovery for the generic portal.
+  // 2. Resolve patient-facing clinic profile through Firebase Callable Functions.
+  // This keeps public clinic discovery out of the legacy Cloudflare data API.
   useEffect(() => {
-    if (!ready || !auth?.currentUser) return;
+    if (!ready || !auth?.currentUser || !app) return;
     let disposed = false;
 
-    const loadViaRest = async () => {
+    const loadClinicProfile = async () => {
       try {
-        const endpoint = requestedClinicId
-          ? CLINIC_API_URL + "/v1/clinics/" + encodeURIComponent(requestedClinicId)
-          : CLINIC_API_URL + "/v1/clinics";
-        const response = await fetch(endpoint, {
-          headers: { Authorization: "Bearer " + (await auth!.currentUser!.getIdToken()) }
-        });
-        if (!response.ok) {
-          if (response.status === 404) {
-            if (!disposed) {
-              setClinics([]);
-              setClinicsLoaded(true);
-              setError("The clinic link is invalid, or this clinic is inactive. Please contact the clinic.");
-            }
-            return;
+        const functions = getFunctions(app!, env.VITE_FUNCTIONS_REGION || "asia-south1");
+        if (requestedClinicId) {
+          const lookup = httpsCallable<{ clinicId: string }, { clinic: Clinic }>(functions, "getPatientClinicProfile");
+          const result = await lookup({ clinicId: requestedClinicId });
+          const row = result.data?.clinic;
+          const rows = row && row.active === true ? [row] : [];
+          if (!disposed) {
+            setClinics(rows);
+            setClinicsLoaded(true);
+            setError(rows.length ? "" : "The clinic link is invalid, or this clinic is inactive. Please contact the clinic.");
           }
-          throw new Error("Clinic profile unavailable (" + response.status + ").");
-        }
-        const data = await response.json() as { clinics?: Clinic[]; clinic?: Clinic };
-        const rows = requestedClinicId
-          ? (data.clinic && data.clinic.active === true ? [data.clinic] : [])
-          : (data.clinics || []);
-        if (!disposed) {
-          setClinics(rows);
-          setClinicsLoaded(true);
-          setError(rows.length ? "" : "No active clinic was found for this booking link.");
+        } else {
+          const lookup = httpsCallable<Record<string, never>, { clinics: Clinic[] }>(functions, "listPatientClinicProfiles");
+          const result = await lookup({});
+          const rows = (result.data?.clinics || []).filter(item => item.active === true);
+          if (!disposed) {
+            setClinics(rows);
+            setClinicsLoaded(true);
+            setError(rows.length ? "" : "No active clinic was found for this booking link.");
+          }
         }
       } catch (e) {
         if (!disposed) {
+          const code = (e as { code?: string })?.code || "";
+          setClinics([]);
           setClinicsLoaded(true);
-          setError(e instanceof Error ? e.message : "Clinic profile unavailable.");
+          setError(code === "functions/not-found"
+            ? "The clinic link is invalid, or this clinic is inactive. Please contact the clinic."
+            : e instanceof Error ? e.message : "Clinic profile unavailable. Please retry.");
         }
       }
     };
-    void loadViaRest();
+    void loadClinicProfile();
 
-    // Clinic discovery is served by the authenticated Clinic API. Do not query the
-    // clinic document directly from the public PWA: Firestore rules intentionally
-    // restrict reads of inactive/unregistered clinic records and would mask API results.
     return () => {
       disposed = true;
     };
