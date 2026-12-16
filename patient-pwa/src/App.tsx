@@ -308,8 +308,6 @@ export default function App() {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   const [syncWarning, setSyncWarning] = useState("");
-  const [syncRetrying, setSyncRetrying] = useState(false);
-  const [syncRetryVersion, setSyncRetryVersion] = useState(0);
   const [blockedTitle, setBlockedTitle] = useState("Licence verification required");
   const requestedClinicId = useState(() => new URLSearchParams(window.location.search).get("clinicId")?.trim() || "")[0];
   const [clinics, setClinics] = useState<Clinic[]>([]);
@@ -348,37 +346,6 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [, setActionBusyId] = useState("");
 
-  async function retryLiveSync() {
-    if (!auth?.currentUser || syncRetrying) return;
-    setSyncRetrying(true);
-    setSyncWarning("");
-    try {
-      const user = auth.currentUser;
-      const token = await user.getIdToken(true);
-      const outcome = await verifyPwaSessionWithApi({
-        clinicApiUrl: CLINIC_API_URL,
-        idToken: token,
-        projectId: firebaseConfig.projectId || ""
-      });
-      if (outcome.kind === "refresh") {
-        await signInWithCustomToken(auth, outcome.customToken);
-      } else if (outcome.kind === "active") {
-        setReady(true);
-      } else if (!outcome.temporary) {
-        setReady(false);
-        setBlockedTitle(outcome.title);
-        setError(outcome.message);
-      } else {
-        throw new Error(outcome.message);
-      }
-      setSyncRetryVersion(value => value + 1);
-      setSyncWarning("");
-    } catch (e) {
-      setSyncWarning(e instanceof Error ? e.message : "Live sync could not reconnect. Please retry.");
-    } finally {
-      setSyncRetrying(false);
-    }
-  }
 
   // 1. Firebase Auth + Licensed Session Claim
   useEffect(() => {
@@ -529,7 +496,7 @@ export default function App() {
         if (!user) return;
         const response = await fetch(
           CLINIC_API_URL + "/v1/clinics/" + encodeURIComponent(clinicId) + "/doctors",
-          { headers: { Authorization: "Bearer " + (await user.getIdToken()) } }
+          { cache: "no-store", headers: { Authorization: "Bearer " + (await user.getIdToken()) } }
         );
         if (!response.ok) throw new Error("Doctor directory unavailable (" + response.status + ").");
         const data = (await response.json()) as { doctors: Doctor[] };
@@ -551,12 +518,19 @@ export default function App() {
     };
 
     void loadDoctorsRest();
-    const refreshId = window.setInterval(() => { void loadDoctorsRest(); }, 30_000);
+    const refreshId = window.setInterval(() => { void loadDoctorsRest(); }, 15_000);
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") void loadDoctorsRest();
+    };
+    window.addEventListener("focus", refreshWhenVisible);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
     return () => {
       disposed = true;
       window.clearInterval(refreshId);
+      window.removeEventListener("focus", refreshWhenVisible);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
     };
-  }, [clinicId, ready, syncRetryVersion]);
+  }, [clinicId, ready]);
 
   // 4. Real-time doctorAvailability & clinic availability listeners
   useEffect(() => {
@@ -576,8 +550,8 @@ export default function App() {
       },
       error => {
         setSyncWarning(error?.code === "permission-denied"
-          ? "Live doctor availability needs session recovery. Retry live sync."
-          : "Live doctor availability is temporarily unavailable. Retry live sync.");
+          ? "Live doctor availability needs session recovery. The portal will reconnect automatically."
+          : "Live doctor availability is temporarily unavailable. The portal will reconnect automatically.");
       }
     );
     const unsubClinicPlans = onSnapshot(
@@ -591,15 +565,15 @@ export default function App() {
       },
       error => {
         setSyncWarning(error?.code === "permission-denied"
-          ? "Live clinic availability needs session recovery. Retry live sync."
-          : "Live clinic availability is temporarily unavailable. Retry live sync.");
+          ? "Live clinic availability needs session recovery. The portal will reconnect automatically."
+          : "Live clinic availability is temporarily unavailable. The portal will reconnect automatically.");
       }
     );
     return () => {
       unsubDocPlans();
       unsubClinicPlans();
     };
-  }, [clinicId, ready, syncRetryVersion]);
+  }, [clinicId, ready]);
 
   // 5. Subscribe only to the exact appointment created in this page session.
   // Do not query every appointment for the anonymous Firebase UID: a shared mobile
@@ -621,12 +595,12 @@ export default function App() {
       },
       error => {
         setSyncWarning(error?.code === "permission-denied"
-          ? "Your booking updates need a fresh licensed session. Retry live sync."
-          : "Your booking updates are temporarily unavailable. Retry live sync.");
+          ? "Your booking updates need a fresh licensed session. The portal will reconnect automatically."
+          : "Your booking updates are temporarily unavailable. The portal will reconnect automatically.");
       }
     );
     return () => unsub();
-  }, [clinicId, ready, booking?.appointmentId, syncRetryVersion]);
+  }, [clinicId, ready, booking?.appointmentId]);
 
   // REST check for selected doctor & date (exact server parity + fallback)
   useEffect(() => {
@@ -785,56 +759,10 @@ export default function App() {
     return (
       <main className="shell">
         <section className="panel">
-          <p className="eyebrow">CLINICQUEUE LICENSED</p>
-          <h1>{error ? blockedTitle : "Connecting to clinic…"}</h1>
+          <p className="eyebrow">CLINICQUEUE</p>
+          <h1>{error ? blockedTitle : "Loading patient portal…"}</h1>
           {error && <div className="alert" role="alert">{error}</div>}
-      {syncWarning && (
-        <div className="alert" role="status">
-          {syncWarning}{" "}
-          <button type="button" className="secondary" disabled={syncRetrying} onClick={() => void retryLiveSync()}>
-            {syncRetrying ? "Reconnecting…" : "Retry live sync"}
-          </button>
-        </div>
-      )}
-          <button
-            className="primary"
-            onClick={() => {
-              setError("");
-              if (auth?.currentUser) {
-                void auth.currentUser
-                  .getIdToken(true)
-                  .then(token =>
-                    verifyPwaSessionWithApi({
-                      clinicApiUrl: CLINIC_API_URL,
-                      idToken: token,
-                      projectId: firebaseConfig.projectId || ""
-                    })
-                  )
-                  .then(async outcome => {
-                    if (outcome.kind === "refresh") {
-                      await signInWithCustomToken(auth!, outcome.customToken);
-                    } else if (outcome.kind === "active") {
-                      setBlockedTitle("Licence verification required");
-                      setReady(true);
-                    } else {
-                      setBlockedTitle(outcome.title);
-                      setError(outcome.message);
-                    }
-                  })
-                  .catch(e => {
-                    setBlockedTitle("Licence verification required");
-                    setError(e instanceof Error ? e.message : "Licence verification failed.");
-                  });
-              } else if (auth) {
-                signInAnonymously(auth).catch(e => {
-                  setBlockedTitle("Connection unavailable");
-                  setError(e instanceof Error ? e.message : "Could not start a patient session.");
-                });
-              }
-            }}
-          >
-            Retry connection
-          </button>
+          {!error && <p className="muted">Please wait while your booking page loads.</p>}
         </section>
       </main>
     );
@@ -904,6 +832,7 @@ export default function App() {
       )}
 
       {error && <div className="alert" role="alert">{error}</div>}
+      {syncWarning && <div className="alert" role="status">{syncWarning}</div>}
 
       {!clinicsLoaded && (
         <section className="panel">
