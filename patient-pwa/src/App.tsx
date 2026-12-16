@@ -308,6 +308,9 @@ export default function App() {
   const [ready, setReady] = useState(false);
   const [uid, setUid] = useState("");
   const [error, setError] = useState("");
+  const [syncWarning, setSyncWarning] = useState("");
+  const [syncRetrying, setSyncRetrying] = useState(false);
+  const [syncRetryVersion, setSyncRetryVersion] = useState(0);
   const [blockedTitle, setBlockedTitle] = useState("Licence verification required");
   const requestedClinicId = useState(() => new URLSearchParams(window.location.search).get("clinicId")?.trim() || "")[0];
   const [clinics, setClinics] = useState<Clinic[]>([]);
@@ -346,6 +349,39 @@ export default function App() {
   const [myAppointments, setMyAppointments] = useState<Appointment[]>([]);
   const [busy, setBusy] = useState(false);
   const [actionBusyId, setActionBusyId] = useState("");
+
+  async function retryLiveSync() {
+    if (!auth?.currentUser || syncRetrying) return;
+    setSyncRetrying(true);
+    setSyncWarning("");
+    try {
+      const user = auth.currentUser;
+      const token = await user.getIdToken(true);
+      const outcome = await verifyPwaSessionWithApi({
+        clinicApiUrl: CLINIC_API_URL,
+        idToken: token,
+        projectId: firebaseConfig.projectId || ""
+      });
+      if (outcome.kind === "refresh") {
+        await signInWithCustomToken(auth, outcome.customToken);
+      } else if (outcome.kind === "active") {
+        setUid(user.uid);
+        setReady(true);
+      } else if (!outcome.temporary) {
+        setReady(false);
+        setBlockedTitle(outcome.title);
+        setError(outcome.message);
+      } else {
+        throw new Error(outcome.message);
+      }
+      setSyncRetryVersion(value => value + 1);
+      setSyncWarning("");
+    } catch (e) {
+      setSyncWarning(e instanceof Error ? e.message : "Live sync could not reconnect. Please retry.");
+    } finally {
+      setSyncRetrying(false);
+    }
+  }
 
   // 1. Firebase Auth + Licensed Session Claim
   useEffect(() => {
@@ -414,15 +450,16 @@ export default function App() {
         });
         if (outcome.kind === "refresh") {
           await signInWithCustomToken(auth!, outcome.customToken);
-        } else if (outcome.kind === "blocked") {
+        } else if (outcome.kind === "blocked" && !outcome.temporary) {
           setReady(false);
           setBlockedTitle(outcome.title);
           setError(outcome.message);
+        } else if (outcome.kind === "blocked") {
+          setSyncWarning(outcome.message);
         }
       } catch (e) {
-        setReady(false);
-        setBlockedTitle("Licence verification required");
-        setError(e instanceof Error ? e.message : "Clinic licence verification expired. Reconnect to continue.");
+        // Keep the booking screen available during temporary licence API/network failures.
+        setSyncWarning(e instanceof Error ? e.message : "Clinic connection temporarily unavailable. Live sync will retry.");
       }
     }, 10 * 60 * 1000);
     return () => window.clearInterval(timer);
@@ -529,15 +566,18 @@ export default function App() {
         setDoctorError("");
         setDoctorId(curr => (rows.some(d => d.id === curr) ? curr : rows[0]?.id || ""));
       },
-      () => {
-        // Fallback handled via REST load
+      error => {
+        if (disposed) return;
+        setSyncWarning(error?.code === "permission-denied"
+          ? "Live doctor updates need a fresh licensed session. Retry live sync."
+          : "Live doctor updates are temporarily unavailable. Retry live sync.");
       }
     );
     return () => {
       disposed = true;
       unsub();
     };
-  }, [clinicId, ready]);
+  }, [clinicId, ready, syncRetryVersion]);
 
   // 4. Real-time doctorAvailability & clinic availability listeners
   useEffect(() => {
@@ -555,7 +595,11 @@ export default function App() {
         });
         setDoctorPlans(next);
       },
-      () => {}
+      error => {
+        setSyncWarning(error?.code === "permission-denied"
+          ? "Live doctor availability needs session recovery. Retry live sync."
+          : "Live doctor availability is temporarily unavailable. Retry live sync.");
+      }
     );
     const unsubClinicPlans = onSnapshot(
       query(collection(db, "clinics", clinicId, "availability"), where("clinicId", "==", clinicId)),
@@ -566,13 +610,17 @@ export default function App() {
         });
         setClinicPlans(next);
       },
-      () => {}
+      error => {
+        setSyncWarning(error?.code === "permission-denied"
+          ? "Live clinic availability needs session recovery. Retry live sync."
+          : "Live clinic availability is temporarily unavailable. Retry live sync.");
+      }
     );
     return () => {
       unsubDocPlans();
       unsubClinicPlans();
     };
-  }, [clinicId, ready]);
+  }, [clinicId, ready, syncRetryVersion]);
 
   // 5. Real-time patient's own appointments listener
   useEffect(() => {
@@ -589,10 +637,14 @@ export default function App() {
           .sort((a, b) => (b.operatingDate + String(b.queueNumber).padStart(4, "0")).localeCompare(a.operatingDate + String(a.queueNumber).padStart(4, "0")));
         setMyAppointments(rows);
       },
-      () => {}
+      error => {
+        setSyncWarning(error?.code === "permission-denied"
+          ? "Your booking updates need a fresh licensed session. Retry live sync."
+          : "Your booking updates are temporarily unavailable. Retry live sync.");
+      }
     );
     return () => unsub();
-  }, [clinicId, ready, uid]);
+  }, [clinicId, ready, uid, syncRetryVersion]);
 
   // Sync live appointment for active booking confirmation card
   useEffect(() => {
@@ -780,13 +832,21 @@ export default function App() {
           <p className="eyebrow">CLINICQUEUE LICENSED</p>
           <h1>{error ? blockedTitle : "Connecting to clinic…"}</h1>
           {error && <div className="alert" role="alert">{error}</div>}
+      {syncWarning && (
+        <div className="alert" role="status">
+          {syncWarning}{" "}
+          <button type="button" className="secondary" disabled={syncRetrying} onClick={() => void retryLiveSync()}>
+            {syncRetrying ? "Reconnecting…" : "Retry live sync"}
+          </button>
+        </div>
+      )}
           <button
             className="primary"
             onClick={() => {
               setError("");
               if (auth?.currentUser) {
                 void auth.currentUser
-                  .getIdToken()
+                  .getIdToken(true)
                   .then(token =>
                     verifyPwaSessionWithApi({
                       clinicApiUrl: CLINIC_API_URL,
