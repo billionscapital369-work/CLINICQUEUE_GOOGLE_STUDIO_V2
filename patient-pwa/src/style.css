@@ -266,3 +266,147 @@ button, .primary, .secondary, .danger-btn, .link-button {
   .doctor-card-top { gap: 10px; }
   .payment > div { flex: 1 1 180px; min-width: 0; }
 }
+
+
+/* ClinicQueue patient portal refresh — visual layer only; booking logic unchanged. */
+:root {
+  --brand: #087f8c;
+  --brand-strong: #075c69;
+  --brand-highlight: #39b8ad;
+  --accent-secondary: #d9f3f1;
+  --navy: #12344b;
+  --text: #183247;
+  --muted: #607687;
+  --surface: #ffffff;
+  --background: #f2f8fb;
+  --surface-soft: #eaf6f7;
+  --border: #d8e6ec;
+  --border-strong: #a8c4ce;
+  --focus-ring: #087f8c24;
+  --panel-shadow: #12344b0c;
+}
+body {
+  background:
+    radial-gradient(ellipse at 8% 0%, #dff3f4 0, transparent 34rem),
+    linear-gradient(180deg, #f6fbfd 0%, var(--background) 100%);
+  min-height: 100vh;
+}
+.shell { max-width: 980px; padding: 30px 22px 54px; }
+.clinic-header {
+  align-items: center;
+  padding: 20px 22px;
+  margin: 0 0 18px;
+  background: linear-gradient(115deg, #ffffff 0%, #f0fbfb 100%);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  box-shadow: 0 12px 34px #173b570b;
+}
+.clinic-logo, .clinic-logo-placeholder {
+  width: 68px; height: 68px; border-radius: 18px;
+}
+.top h1 { font-size: clamp(25px, 4vw, 36px); letter-spacing: -.04em; }
+.eyebrow { color: var(--brand); letter-spacing: .14em; }
+.secure {
+  padding: 9px 14px;
+  background: #e1f6ec;
+  color: #16734c;
+  border: 1px solid #c7ead9;
+}
+.panel {
+  border-radius: 20px;
+  padding: 22px;
+  margin: 16px 0;
+  box-shadow: 0 10px 30px var(--panel-shadow);
+}
+.panel h2 { font-size: 20px; letter-spacing: -.02em; }
+.clinic-info-card {
+  background: linear-gradient(120deg, #e9f7f7, #f6fbfd);
+  border-color: #d2e9e9;
+}
+.info-chip { border-radius: 12px; padding: 10px 13px; }
+.contact-pill { border-radius: 999px; padding: 10px 15px; }
+.doctor-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 14px; }
+.doctor-card {
+  position: relative;
+  min-height: 150px;
+  padding: 17px;
+  border-radius: 18px;
+  border-color: #dce8ed;
+  box-shadow: 0 5px 18px #173b5708;
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+.doctor-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 24px #173b5712;
+}
+.doctor-card.selected {
+  border-color: var(--brand);
+  background: linear-gradient(145deg, #f0fbfa, #ffffff);
+  box-shadow: 0 0 0 3px var(--focus-ring), 0 10px 22px #087f8c12;
+}
+.doctor-avatar { width: 60px; height: 60px; border: 2px solid #e2eff1; }
+.doctor-avatar.placeholder { background: #e5f5f4; color: var(--brand-strong); }
+.doctor-name-row strong { color: var(--navy); font-size: 15px; }
+.code-badge { background: #e7f4f5; color: var(--brand-strong); }
+.status-pill { padding: 5px 10px; }
+.date-strip { gap: 10px; padding: 4px 2px 12px; }
+.date-tile {
+  min-width: 70px;
+  min-height: 82px;
+  border-radius: 15px;
+  border-color: #d8e6ec;
+  box-shadow: 0 3px 10px #173b5707;
+}
+.date-tile.active {
+  border-color: var(--brand);
+  background: #e8f7f6;
+}
+input:not([type=checkbox]), select {
+  border-radius: 12px;
+  padding: 13px 15px;
+  border-color: #d5e3e9;
+}
+.primary, .secondary, .danger-btn {
+  min-height: 44px;
+  border-radius: 12px;
+  padding: 12px 19px;
+  letter-spacing: .005em;
+}
+.primary {
+  background: linear-gradient(135deg, #0b8791, #086675);
+  box-shadow: 0 5px 13px #087f8c22;
+}
+.primary:hover { background: linear-gradient(135deg, #08727d, #064f5b); }
+.secondary { border: 1px solid #cce3e5; }
+.booking-item {
+  border-radius: 16px;
+  padding: 16px;
+  box-shadow: 0 4px 14px #173b5707;
+}
+.token {
+  display: inline-block;
+  padding: 12px 24px;
+  border-radius: 18px;
+  background: #e8f7f6;
+  border: 1px solid #cce9e7;
+  letter-spacing: -.04em;
+}
+.notice { border-radius: 12px; }
+.alert { border-radius: 13px; }
+.site-footer { margin-top: 28px; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+@media (max-width: 560px) {
+  .shell { padding: 14px 12px 34px; }
+  .clinic-header { padding: 16px; border-radius: 18px; }
+  .clinic-logo, .clinic-logo-placeholder { width: 54px; height: 54px; }
+  .panel { padding: 16px; border-radius: 17px; }
+  .doctor-card { min-height: 0; padding: 14px; }
+  .date-tile { min-width: 66px; }
+  .booking-actions > button { flex: 1 1 125px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+}
