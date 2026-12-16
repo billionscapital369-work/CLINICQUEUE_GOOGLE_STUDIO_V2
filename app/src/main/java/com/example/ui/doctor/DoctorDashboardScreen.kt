@@ -369,7 +369,7 @@ fun DoctorDashboardScreen(
                                 OutlinedButton(
                                     onClick = { onMarkAbsent(clinic, currentInChamber, activeDoctor) },
                                     enabled = !isBusy,
-                                    modifier = Modifier.heightIn(min = 50.dp),
+                                    modifier = Modifier.weight(1f).heightIn(min = 50.dp),
                                 ) {
                                     Icon(Icons.Filled.PersonOff, contentDescription = null)
                                     Spacer(modifier = Modifier.width(4.dp))
