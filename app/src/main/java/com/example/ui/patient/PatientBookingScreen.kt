@@ -344,70 +344,75 @@ fun PatientBookingScreen(
                                             color = if (isSelectedDoc) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                                         ),
                                     ) {
-                                        Row(
+                                        Column(
                                             modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
                                         ) {
-                                            Box(
-                                                modifier = Modifier.size(50.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
-                                                contentAlignment = Alignment.Center,
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                                             ) {
-                                                if (docPhoto != null) {
-                                                    Image(
-                                                        bitmap = docPhoto.asImageBitmap(),
-                                                        contentDescription = doctor.name,
-                                                        contentScale = ContentScale.Crop,
-                                                        modifier = Modifier.fillMaxSize(),
-                                                    )
-                                                } else {
-                                                    Icon(Icons.Filled.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                                }
-                                            }
-                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                    Text(strings.name(doctor.name), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                                    if (doctor.isOwnerDoctor()) {
-                                                        Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(6.dp)) {
-                                                            Text(
-                                                                "Doctor No. 1 • Primary Doctor",
-                                                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = TokenMonoFontFamily),
-                                                                fontWeight = FontWeight.Bold,
-                                                                color = MaterialTheme.colorScheme.onPrimary,
-                                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                            )
-                                                        }
+                                                Box(
+                                                    modifier = Modifier.size(50.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    if (docPhoto != null) {
+                                                        Image(
+                                                            bitmap = docPhoto.asImageBitmap(),
+                                                            contentDescription = doctor.name,
+                                                            contentScale = ContentScale.Crop,
+                                                            modifier = Modifier.fillMaxSize(),
+                                                        )
                                                     } else {
-                                                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(6.dp)) {
-                                                            Text(
-                                                                doctor.displayDoctorNumberLabel(),
-                                                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = TokenMonoFontFamily),
-                                                                fontWeight = FontWeight.SemiBold,
-                                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                            )
-                                                        }
+                                                        Icon(Icons.Filled.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                                     }
                                                 }
-                                                Text(
-                                                    listOfNotNull(
-                                                        doctor.designation.takeIf { it.isNotBlank() },
-                                                        doctor.qualification.takeIf { it.isNotBlank() },
-                                                        doctor.specialization.takeIf { it.isNotBlank() },
-                                                    ).joinToString(" · "),
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    fontWeight = FontWeight.Medium,
-                                                )
-                                                Text(
-                                                    "${doctor.startTime}–${doctor.endTime} · " +
-                                                        doctor.workingDays.sorted().joinToString(", ") { d -> listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat").getOrElse(d) { "?" } },
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                                if (doctor.description.isNotBlank()) {
-                                                    Text(doctor.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                }
+                                                Spacer(modifier = Modifier.weight(1f))
+                                                RadioButton(selected = isSelectedDoc, onClick = { selectedDoctorId = doctor.id })
                                             }
-                                            RadioButton(selected = isSelectedDoc, onClick = { selectedDoctorId = doctor.id })
+                                            Text(
+                                                text = strings.name(doctor.name),
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 2,
+                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+                                            Surface(
+                                                color = if (doctor.isOwnerDoctor()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                                shape = RoundedCornerShape(6.dp),
+                                            ) {
+                                                Text(
+                                                    text = if (doctor.isOwnerDoctor()) "Doctor No. 1 • Primary Doctor" else doctor.displayDoctorNumberLabel(),
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = TokenMonoFontFamily),
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (doctor.isOwnerDoctor()) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                                )
+                                            }
+                                            Text(
+                                                listOfNotNull(
+                                                    doctor.designation.takeIf { it.isNotBlank() },
+                                                    doctor.qualification.takeIf { it.isNotBlank() },
+                                                    doctor.specialization.takeIf { it.isNotBlank() },
+                                                ).joinToString(" · "),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Medium,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+                                            Text(
+                                                "${doctor.startTime}–${doctor.endTime} · " +
+                                                    doctor.workingDays.sorted().joinToString(", ") { d -> listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat").getOrElse(d) { "?" } },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+                                            if (doctor.description.isNotBlank()) {
+                                                Text(doctor.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth())
+                                            }
                                         }
                                     }
                                 }
