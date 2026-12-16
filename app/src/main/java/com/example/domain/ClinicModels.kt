@@ -152,6 +152,7 @@ data class Clinic(
     val doctorUids: List<String> = emptyList(),
     val receptionistUids: List<String> = emptyList(),
     val active: Boolean = true,
+    val themeId: String = "teal",
     val clinicName: String = "",
     val townOrCity: String = "",
     val doctorName: String = "",

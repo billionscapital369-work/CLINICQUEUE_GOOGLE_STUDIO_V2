@@ -314,6 +314,40 @@ test("Clinic owner can save QR through the complete Android clinic-settings upda
     throw new Error("QR image data was not persisted by the complete settings update.");
   }
 });
+ 
+test("Clinic owner can select one of the four approved themes; invalid themes and patient changes are rejected", async () => {
+  await seedClinic();
+  const ownerDb = licensedContext(DOCTOR_UID).firestore();
+  const patientDb = licensedContext(PATIENT_A_UID).firestore();
+  const clinicRef = ownerDb.collection("clinics").doc(CLINIC_ID);
+
+  await assertSucceeds(clinicRef.update({
+    themeId: "chocolate-citrus",
+    updatedAt: pastDate(700),
+  }));
+  await assertSucceeds(clinicRef.update({
+    themeId: "modern-vibrant",
+    updatedAt: pastDate(600),
+  }));
+  await assertSucceeds(clinicRef.update({
+    themeId: "gold-navy",
+    updatedAt: pastDate(500),
+  }));
+  await assertSucceeds(clinicRef.update({
+    themeId: "teal",
+    updatedAt: pastDate(400),
+  }));
+
+  await assertFails(clinicRef.update({
+    themeId: "unapproved-theme",
+    updatedAt: pastDate(300),
+  }));
+  await assertFails(patientDb.collection("clinics").doc(CLINIC_ID).update({
+    themeId: "gold-navy",
+    updatedAt: pastDate(200),
+  }));
+});
+
 
 // 3. Atomic online booking transaction + unified queue counter + idempotency + no self-verification
 test("Patient online booking succeeds atomically; client cannot self-verify payment or forge advance amount", async () => {

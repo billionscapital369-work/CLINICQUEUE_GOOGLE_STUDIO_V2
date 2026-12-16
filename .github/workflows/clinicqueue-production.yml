@@ -3,7 +3,7 @@ name: ClinicQueue Production Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/admin-selectable-clinic-themes]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -58,8 +58,13 @@ jobs:
           java-version: 21
           cache: gradle
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Use preinstalled Android SDK
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          test -d "$SDK_ROOT/platform-tools" || { echo "::error::Android SDK platform-tools not found at $SDK_ROOT"; exit 1; }
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "Using runner Android SDK at $SDK_ROOT"
 
       - name: Restore Firebase configuration
         env:
@@ -77,7 +82,23 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
+      - name: Generate temporary preview debug signing key
+        run: |
+          keytool -genkeypair -v \
+            -keystore "$GITHUB_WORKSPACE/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
       - name: Build debug APK
+        env:
+          ANDROID_DEBUG_KEYSTORE_PATH: ${{ github.workspace }}/debug.keystore
+          ANDROID_DEBUG_KEYSTORE_PASSWORD: android
+          ANDROID_DEBUG_KEY_ALIAS: androiddebugkey
+          ANDROID_DEBUG_KEY_PASSWORD: android
         run: ./gradlew --no-daemon :app:assembleDebug
 
       - name: Upload debug APK

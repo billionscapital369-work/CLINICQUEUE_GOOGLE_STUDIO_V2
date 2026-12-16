@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "957626701621-087q2ecdej3pvpi7nmfqn13li9sm48or.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.clinicqueue.mvrkpx",
+            "certificate_hash": "f24e8c9ab6e5819d0b7f6eca3b9fae803c0825ab"
+          }
+        },
+        {
           "client_id": "957626701621-32r7r069j3uemuc8co2s2u0mh2f7pv3v.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
@@ -120,6 +128,22 @@
         {
           "client_id": "957626701621-h880tvericmngcgn01r4l3cov7n5r62c.apps.googleusercontent.com",
           "client_type": 3
+        },
+        {
+          "client_id": "957626701621-o4q9bo22ia6qrsuf9dd98m3penqbroen.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.clinicqueue.mvrkpx",
+            "certificate_hash": "9341ca87f97197d7449c895586abc517d9c6fb6b"
+          }
+        },
+        {
+          "client_id": "957626701621-s59ccm7vrpovuaefld8sqjs1lhnacs53.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.clinicqueue.mvrkpx",
+            "certificate_hash": "8ed02e53f0d625709d4466fd69062692727b45c8"
+          }
         }
       ],
       "api_key": [

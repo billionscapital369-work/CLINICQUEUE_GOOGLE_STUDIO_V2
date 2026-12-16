@@ -179,15 +179,16 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            ClinicQueueTheme {
-                ClinicQueueRoot()
+            var activeThemeId by rememberSaveable { mutableStateOf("teal") }
+            ClinicQueueTheme(themeId = activeThemeId) {
+                ClinicQueueRoot(onThemeChanged = { activeThemeId = it })
             }
         }
     }
 }
 
 @Composable
-private fun ClinicQueueRoot() {
+private fun ClinicQueueRoot(onThemeChanged: (String) -> Unit) {
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     var preAuthLanguage by rememberSaveable { mutableStateOf(AppLanguage.ENGLISH.name) }
 
@@ -365,6 +366,7 @@ private fun ClinicQueueRoot() {
                 licenceTransientWarning = licenceTransientWarning,
                 onRefreshLicence = { licenceRetry++ },
                 initialLanguage = AppLanguage.entries.firstOrNull { it.name == preAuthLanguage } ?: AppLanguage.ENGLISH,
+                onThemeChanged = onThemeChanged,
             )
         }
     }
@@ -379,6 +381,7 @@ private fun AuthenticatedClinicApp(
     licenceTransientWarning: String,
     onRefreshLicence: () -> Unit,
     initialLanguage: AppLanguage,
+    onThemeChanged: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -412,6 +415,9 @@ private fun AuthenticatedClinicApp(
     val activeRole by viewModel.activeRole.collectAsStateWithLifecycle()
     val clinicsState by viewModel.clinicsState.collectAsStateWithLifecycle()
     val selectedClinic by viewModel.selectedClinic.collectAsStateWithLifecycle()
+    LaunchedEffect(selectedClinic?.id, selectedClinic?.themeId) {
+        onThemeChanged(selectedClinic?.themeId ?: "teal")
+    }
     val selectedDateKey by viewModel.selectedDateKey.collectAsStateWithLifecycle()
     val availabilityState by viewModel.availabilityPlans.collectAsStateWithLifecycle()
     val doctorAvailabilityState by viewModel.doctorAvailabilityPlans.collectAsStateWithLifecycle()
@@ -908,6 +914,9 @@ private fun AuthenticatedClinicApp(
                             onConfirmDriveBackupRestore = viewModel::confirmDriveBackupRestore,
                             onUpdateWhatsAppSettings = viewModel::updateWhatsAppSettings,
                             onUpdateVoiceAlerts = viewModel::updateVoiceAlerts,
+                            onSelectTheme = { clinic, themeId ->
+                                viewModel.updateClinicTheme(clinic, themeId)
+                            },
                             onSendCampaign = viewModel::sendCampaign,
                         )
                     }

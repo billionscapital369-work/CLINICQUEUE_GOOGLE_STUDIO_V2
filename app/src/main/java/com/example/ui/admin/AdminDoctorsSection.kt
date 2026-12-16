@@ -95,7 +95,7 @@ internal fun AdminDoctorsSectionCard(
     val doctorPhotoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
             scope.launch {
-                ImageEncodingHelper.encodeImageUriToDataUrl(context, uri)
+                ImageEncodingHelper.encodeImageUriToDataUrl(context, uri, cropToSquare = true)
                     .onSuccess { docPhotoData = it }
                     .onFailure { Toast.makeText(context, it.message ?: "Could not load doctor photo.", Toast.LENGTH_LONG).show() }
             }

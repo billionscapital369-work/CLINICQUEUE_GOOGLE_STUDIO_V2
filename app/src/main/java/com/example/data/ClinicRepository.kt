@@ -728,6 +728,7 @@ class ClinicRepository(
                 "doctorUids" to listOf(uid),
                 "receptionistUids" to listOf(uid),
                 "active" to true,
+                "themeId" to "teal",
                 "clinicName" to clinicName.trim(),
                 "townOrCity" to townOrCity.trim(),
                 "doctorName" to doctorName.trim(),
@@ -877,6 +878,30 @@ class ClinicRepository(
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateClinicThemeSettings(
+        clinicId: String,
+        themeId: String,
+    ): Result<Unit> {
+        val path = "clinics/$clinicId"
+        return try {
+            requireUserId()
+            require(clinicId.isNotBlank()) { "Clinic ID must not be blank" }
+            require(themeId in setOf("teal", "chocolate-citrus", "modern-vibrant", "gold-navy")) {
+                "Choose one of the available ClinicQueue themes."
+            }
+            db.collection("clinics").document(clinicId).update(
+                mapOf(
+                    "themeId" to themeId,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            ).await()
+            Result.success(Unit)
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)

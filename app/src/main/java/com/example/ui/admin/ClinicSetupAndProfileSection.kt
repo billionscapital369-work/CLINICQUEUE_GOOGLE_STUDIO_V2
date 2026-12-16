@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.graphics.Bitmap
 import android.print.PrintAttributes
 import android.print.PrintManager
@@ -267,7 +268,7 @@ internal fun ClinicProfileAndSetupCard(
     val logoImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
             scope.launch {
-                ImageEncodingHelper.encodeImageUriToDataUrl(context, uri)
+                ImageEncodingHelper.encodeImageUriToDataUrl(context, uri, cropToSquare = true)
                     .onSuccess { logoImageData = it }
                     .onFailure { Toast.makeText(context, it.message ?: "Could not load clinic logo.", Toast.LENGTH_LONG).show() }
             }
@@ -476,7 +477,7 @@ internal fun ClinicProfileAndSetupCard(
 @Composable
 internal fun PatientPortalShareCard(clinic: Clinic) {
     val context = LocalContext.current
-    val patientPortalUrl = "https://gen-lang-client-0473210133.web.app"
+    val patientPortalUrl = "https://gen-lang-client-0473210133.web.app/?clinicId=${Uri.encode(clinic.id)}"
     val patientPortalQr = remember(patientPortalUrl) { createQrBitmap(patientPortalUrl, 720) }
     Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
         Column(modifier = Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -493,7 +494,7 @@ internal fun PatientPortalShareCard(clinic: Clinic) {
                     }
                     context.startActivity(Intent.createChooser(sendIntent, "Share patient booking link"))
                 }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Share Link") }
-                Button(onClick = { printPatientPortalQr(context, clinic.clinicName, patientPortalQr) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Print QR") }
+                Button(onClick = { printPatientPortalQr(context, clinic.clinicName, patientPortalUrl, patientPortalQr) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Print QR") }
             }
         }
     }
@@ -545,7 +546,7 @@ private fun createQrBitmap(content: String, size: Int): Bitmap {
     }
 }
 
-private fun printPatientPortalQr(context: Context, clinicName: String, qrBitmap: Bitmap) {
+private fun printPatientPortalQr(context: Context, clinicName: String, patientPortalUrl: String, qrBitmap: Bitmap) {
     val printManager = context.getSystemService(Context.PRINT_SERVICE) as PrintManager
     val webView = WebView(context)
     val bytes = java.io.ByteArrayOutputStream().also { qrBitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
@@ -561,6 +562,6 @@ private fun printPatientPortalQr(context: Context, clinicName: String, qrBitmap:
         }
     }
     val safeName = android.text.Html.escapeHtml(clinicName.ifBlank { "ClinicQueue" })
-    val html = "<html><body style='font-family:Arial;text-align:center;padding:32px'><h1>$safeName</h1><p>Scan this QR code to book your visit online.</p><img src='data:image/png;base64,$encodedQr' style='width:65%;max-width:480px'/><p>https://gen-lang-client-0473210133.web.app</p></body></html>"
+    val html = "<html><body style='font-family:Arial;text-align:center;padding:32px'><h1>$safeName</h1><p>Scan this QR code to book your visit online.</p><img src='data:image/png;base64,$encodedQr' style='width:65%;max-width:480px'/><p>$patientPortalUrl</p></body></html>"
     webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
 }

@@ -55,6 +55,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
       - name: Restore permanent CI debug signing key
+        if: github.event_name != 'pull_request'
         id: restore-signing-key
         env:
           ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
@@ -72,12 +73,28 @@ jobs:
           KEY_SHA1="$(keytool -list -v -keystore "$GITHUB_WORKSPACE/debug.keystore" -storepass "$ANDROID_DEBUG_KEYSTORE_PASSWORD" -alias "$ANDROID_DEBUG_KEY_ALIAS" | awk -F': ' '/SHA1:/{print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
           test -n "$KEY_SHA1" || { echo "Could not read restored keystore SHA-1"; exit 1; }
           echo "sha1=$KEY_SHA1" >> "$GITHUB_OUTPUT"
+      - name: Generate temporary PR debug signing key
+        if: github.event_name == 'pull_request'
+        id: create-pr-signing-key
+        run: |
+          keytool -genkeypair -v \
+            -keystore "$GITHUB_WORKSPACE/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+          KEY_SHA1="$(keytool -list -v -keystore "$GITHUB_WORKSPACE/debug.keystore" -storepass android -alias androiddebugkey | awk -F': ' '/SHA1:/{print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          test -n "$KEY_SHA1" || { echo "Could not read temporary PR keystore SHA-1"; exit 1; }
+          echo "sha1=$KEY_SHA1" >> "$GITHUB_OUTPUT"
       - name: Compile debug APK
         env:
           ANDROID_DEBUG_KEYSTORE_PATH: ${{ github.workspace }}/debug.keystore
-          ANDROID_DEBUG_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_DEBUG_KEYSTORE_PASSWORD }}
-          ANDROID_DEBUG_KEY_ALIAS: ${{ secrets.ANDROID_DEBUG_KEY_ALIAS }}
-          ANDROID_DEBUG_KEY_PASSWORD: ${{ secrets.ANDROID_DEBUG_KEY_PASSWORD }}
+          ANDROID_DEBUG_KEYSTORE_PASSWORD: ${{ github.event_name == 'pull_request' && 'android' || secrets.ANDROID_DEBUG_KEYSTORE_PASSWORD }}
+          ANDROID_DEBUG_KEY_ALIAS: ${{ github.event_name == 'pull_request' && 'androiddebugkey' || secrets.ANDROID_DEBUG_KEY_ALIAS }}
+          ANDROID_DEBUG_KEY_PASSWORD: ${{ github.event_name == 'pull_request' && 'android' || secrets.ANDROID_DEBUG_KEY_PASSWORD }}
         run: ./gradlew --no-daemon :app:assembleDebug
       - name: Verify APK signing certificate
         run: |
@@ -89,19 +106,19 @@ jobs:
           "$APKSIGNER" verify --print-certs "$APK"
           ACTUAL_SHA1="$("$APKSIGNER" verify --print-certs "$APK" | sed -nE 's/.*certificate SHA-1 digest: ([0-9A-Fa-f:]+).*/\1/p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
           echo "APK signer SHA-1: $ACTUAL_SHA1"
-          EXPECTED_SHA1="${{ steps.restore-signing-key.outputs.sha1 }}"
+          EXPECTED_SHA1="${{ steps.restore-signing-key.outputs.sha1 || steps.create-pr-signing-key.outputs.sha1 }}"
           echo "Expected restored CI keystore SHA-1: $EXPECTED_SHA1"
           test -n "$EXPECTED_SHA1" || { echo "Expected signing fingerprint was not exported"; exit 1; }
           test "$ACTUAL_SHA1" = "$EXPECTED_SHA1" || { echo "APK signer does not match the restored CI keystore"; exit 1; }
       - name: Run JVM unit tests
         run: ./gradlew --no-daemon :app:testDebugUnitTest
       - name: Name licensed-branch preview APK
-        if: success()
+        if: success() && github.ref_name == 'clinicqueue-licensed'
         run: |
           test "$GITHUB_REF_NAME" = "clinicqueue-licensed" || { echo "Refusing to label a non-licensed branch as the licensed edition"; exit 1; }
           cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/ClinicQueue-Licensed-Preview-Not-Enforced.apk
       - name: Upload licensed-branch preview APK
-        if: success()
+        if: success() && github.ref_name == 'clinicqueue-licensed'
         uses: actions/upload-artifact@v4
         with:
           name: ClinicQueue-Licensed-Preview-Not-Enforced

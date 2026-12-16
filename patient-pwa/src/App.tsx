@@ -36,6 +36,7 @@ type Clinic = {
   dailyCapacity?: number;
   sundayClosed?: boolean;
   active: boolean;
+  themeId?: string;
   consultationStatus?: string;
   currentQueueNumber?: number;
   currentAppointmentId?: string;
@@ -308,10 +309,20 @@ export default function App() {
   const [uid, setUid] = useState("");
   const [error, setError] = useState("");
   const [blockedTitle, setBlockedTitle] = useState("Licence verification required");
+  const requestedClinicId = useState(() => new URLSearchParams(window.location.search).get("clinicId")?.trim() || "")[0];
   const [clinics, setClinics] = useState<Clinic[]>([]);
   const [clinicsLoaded, setClinicsLoaded] = useState(false);
-  const clinic = clinics.length === 1 ? clinics[0] : undefined;
+  const clinic = requestedClinicId
+    ? clinics.find(item => item.id === requestedClinicId)
+    : clinics.length === 1 ? clinics[0] : undefined;
   const clinicId = clinic?.id || "";
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = clinic?.themeId || "teal";
+    return () => {
+      delete document.documentElement.dataset.theme;
+    };
+  }, [clinic?.themeId]);
 
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [doctorsLoaded, setDoctorsLoaded] = useState(false);
@@ -417,22 +428,38 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [ready]);
 
-  // 2. Real-time single clinic subscription + REST initial load
+  // 2. Resolve the clinic selected by the shared URL, or retain single-clinic discovery for the generic portal.
   useEffect(() => {
     if (!ready || !auth?.currentUser) return;
     let disposed = false;
 
     const loadViaRest = async () => {
       try {
-        const response = await fetch(CLINIC_API_URL + "/v1/clinics", {
+        const endpoint = requestedClinicId
+          ? CLINIC_API_URL + "/v1/clinics/" + encodeURIComponent(requestedClinicId)
+          : CLINIC_API_URL + "/v1/clinics";
+        const response = await fetch(endpoint, {
           headers: { Authorization: "Bearer " + (await auth!.currentUser!.getIdToken()) }
         });
-        if (!response.ok) throw new Error("Clinic profile unavailable (" + response.status + ").");
-        const data = (await response.json()) as { clinics: Clinic[] };
+        if (!response.ok) {
+          if (response.status === 404) {
+            if (!disposed) {
+              setClinics([]);
+              setClinicsLoaded(true);
+              setError("The clinic link is invalid, or this clinic is inactive. Please contact the clinic.");
+            }
+            return;
+          }
+          throw new Error("Clinic profile unavailable (" + response.status + ").");
+        }
+        const data = await response.json() as { clinics?: Clinic[]; clinic?: Clinic };
+        const rows = requestedClinicId
+          ? (data.clinic && data.clinic.active === true ? [data.clinic] : [])
+          : (data.clinics || []);
         if (!disposed) {
-          setClinics(data.clinics || []);
+          setClinics(rows);
           setClinicsLoaded(true);
-          setError("");
+          setError(rows.length ? "" : "No active clinic was found for this booking link.");
         }
       } catch (e) {
         if (!disposed) {
@@ -443,25 +470,13 @@ export default function App() {
     };
     void loadViaRest();
 
-    if (!db) return () => { disposed = true; };
-    const q = query(collection(db, "clinics"), where("active", "==", true));
-    const unsub = onSnapshot(
-      q,
-      snap => {
-        if (disposed) return;
-        const rows = snap.docs.map(d => ({ id: d.id, ...(d.data() as Omit<Clinic, "id">) }));
-        setClinics(rows);
-        setClinicsLoaded(true);
-      },
-      () => {
-        // Fallback already handled via REST load
-      }
-    );
+    // Clinic discovery is served by the authenticated Clinic API. Do not query the
+    // clinic document directly from the public PWA: Firestore rules intentionally
+    // restrict reads of inactive/unregistered clinic records and would mask API results.
     return () => {
       disposed = true;
-      unsub();
     };
-  }, [ready]);
+  }, [ready, requestedClinicId]);
 
   // 3. Real-time Doctors directory subscription + REST fallback
   useEffect(() => {
