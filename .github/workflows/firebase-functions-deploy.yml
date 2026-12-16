@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - firebase-complete-system
+      - clinicqueue-licensed
     paths:
       - 'functions/**'
       - 'firebase.json'
