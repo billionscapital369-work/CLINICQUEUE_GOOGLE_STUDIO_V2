@@ -915,7 +915,6 @@ private fun AuthenticatedClinicApp(
                             onUpdateWhatsAppSettings = viewModel::updateWhatsAppSettings,
                             onUpdateVoiceAlerts = viewModel::updateVoiceAlerts,
                             onSelectTheme = { clinic, themeId ->
-                                onThemeChanged(themeId)
                                 viewModel.updateClinicTheme(clinic, themeId)
                             },
                             onSendCampaign = viewModel::sendCampaign,
