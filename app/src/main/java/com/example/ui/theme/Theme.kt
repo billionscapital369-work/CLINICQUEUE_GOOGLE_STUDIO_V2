@@ -69,8 +69,8 @@ private fun clinicLightColorScheme(themeId: String) = when (themeId) {
         secondaryContainer = Color(0xFFFFE8BD), onSecondaryContainer = Color(0xFF3A2600),
         tertiary = Color(0xFF667085), onTertiary = Color.White,
         tertiaryContainer = Color(0xFFE5E5E5), onTertiaryContainer = Color(0xFF242B36),
-        background = Color(0xFFF5F6F8), onBackground = Color(0xFF161B26),
-        surface = Color.White, onSurface = Color(0xFF161B26),
+        background = Color(0xFFF5F6F8), onBackground = Color.Black,
+        surface = Color.White, onSurface = Color.Black,
         surfaceVariant = Color(0xFFE5E5E5), onSurfaceVariant = Color(0xFF596273),
         outline = Color(0xFFC7CCD4), error = StatusUnavailableRed, errorContainer = StatusUnavailableContainer,
     )
