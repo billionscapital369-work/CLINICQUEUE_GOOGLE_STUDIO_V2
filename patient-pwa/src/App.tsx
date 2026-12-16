@@ -327,6 +327,7 @@ export default function App() {
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [doctorsLoaded, setDoctorsLoaded] = useState(false);
   const [doctorError, setDoctorError] = useState("");
+  const [doctorDiagnostics, setDoctorDiagnostics] = useState<{ firestoreRecords: number; activeRecords: number; inactiveRecords: number; removedRecords: number; legacyAdded: boolean; returnedDoctors: number; clientActiveDoctors: number } | null>(null);
   const [doctorId, setDoctorId] = useState("");
   const selectedDoctor = doctors.find(d => d.id === doctorId);
 
@@ -485,6 +486,7 @@ export default function App() {
       setDoctors([]);
       setDoctorsLoaded(false);
       setDoctorError("");
+      setDoctorDiagnostics(null);
       setDoctorId("");
       return;
     }
@@ -499,19 +501,24 @@ export default function App() {
           { cache: "no-store", headers: { Authorization: "Bearer " + (await user.getIdToken()) } }
         );
         if (!response.ok) throw new Error("Doctor directory unavailable (" + response.status + ").");
-        const data = (await response.json()) as { doctors: Doctor[] };
+        const data = (await response.json()) as {
+          doctors: Doctor[];
+          diagnostics?: { firestoreRecords: number; activeRecords: number; inactiveRecords: number; removedRecords: number; legacyAdded: boolean; returnedDoctors: number };
+        };
         const activeDocs = sortDoctorsWithDoctor1First(
           (data.doctors || []).filter(d => d.active === true && d.isRemoved !== true)
         );
         if (!disposed) {
           setDoctors(activeDocs);
           setDoctorsLoaded(true);
+          setDoctorDiagnostics(data.diagnostics ? { ...data.diagnostics, clientActiveDoctors: activeDocs.length } : null);
           setDoctorError("");
           setDoctorId(curr => (activeDocs.some(d => d.id === curr) ? curr : activeDocs[0]?.id || ""));
         }
       } catch (e) {
         if (!disposed) {
           setDoctorsLoaded(true);
+          setDoctorDiagnostics(null);
           setDoctorError(e instanceof Error ? e.message : "Doctor directory unavailable.");
         }
       }
@@ -941,6 +948,11 @@ export default function App() {
               </div>
 
               {!doctorsLoaded && <p className="muted">Loading clinic doctors…</p>}
+              {doctorDiagnostics && (
+                <p className="muted" role="status">
+                  Directory check: {doctorDiagnostics.firestoreRecords} saved records · {doctorDiagnostics.activeRecords} active · {doctorDiagnostics.inactiveRecords} inactive · {doctorDiagnostics.removedRecords} removed · {doctorDiagnostics.returnedDoctors} sent by server · {doctorDiagnostics.clientActiveDoctors} shown in portal · Legacy primary {doctorDiagnostics.legacyAdded ? "added" : "not added"}.
+                </p>
+              )}
               {doctorError && (
                 <div className="alert" role="alert">
                   {doctorError} Retrying automatically.
