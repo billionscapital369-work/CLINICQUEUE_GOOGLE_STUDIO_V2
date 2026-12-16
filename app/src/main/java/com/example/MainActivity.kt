@@ -719,7 +719,24 @@ private fun AuthenticatedClinicApp(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(imageVector = strip.icon, contentDescription = null, tint = strip.fg)
-                    Text(text = strip.label, style = MaterialTheme.typography.labelMedium, color = strip.fg, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = if (syncState == SyncState.OFFLINE_CACHE) {
+                            "Offline — showing saved queue; booking needs internet"
+                        } else strip.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = strip.fg,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (syncState == SyncState.OFFLINE_CACHE) {
+                        TextButton(
+                            onClick = viewModel::retryConnection,
+                            modifier = Modifier.testTag("retry_offline_sync_button"),
+                        ) {
+                            Icon(Icons.Filled.Refresh, contentDescription = null)
+                            Text("Retry")
+                        }
+                    }
                 }
             }
 
