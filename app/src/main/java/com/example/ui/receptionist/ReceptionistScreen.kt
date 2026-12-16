@@ -280,6 +280,8 @@ fun ReceptionistScreen(
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ReceptionMetric("Total", dayAppointments.size.toString(), Modifier.weight(1f))
                             ReceptionMetric("In Chamber", dayAppointments.count { it.queueStatusEnum() == QueueStatus.IN_CONSULTATION }.toString(), Modifier.weight(1f))
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ReceptionMetric("Done", dayAppointments.count { it.queueStatusEnum() == QueueStatus.COMPLETED }.toString(), Modifier.weight(1f))
                             ReceptionMetric("Collected", "₹${collectionSummary.netVerifiedInr}", Modifier.weight(1f))
                         }

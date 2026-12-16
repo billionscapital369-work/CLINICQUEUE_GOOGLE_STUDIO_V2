@@ -97,12 +97,18 @@ internal fun DailyCollectionSummaryCard(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ReceptionMetric("Cash (${collectionSummary.verifiedCashCount})", "₹${collectionSummary.verifiedCashInr}", Modifier.weight(1f))
                 ReceptionMetric("UPI (${collectionSummary.verifiedUpiCount})", "₹${collectionSummary.verifiedUpiInr}", Modifier.weight(1f))
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ReceptionMetric("Other (${collectionSummary.verifiedOtherCount})", "₹${collectionSummary.verifiedOtherInr}", Modifier.weight(1f))
+                Spacer(modifier = Modifier.weight(1f))
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ReceptionMetric("Pending (${collectionSummary.pendingCount})", "₹${collectionSummary.pendingExpectedInr}", Modifier.weight(1f))
                 ReceptionMetric("Refunded (${collectionSummary.refundedCount})", "₹${collectionSummary.refundedInr}", Modifier.weight(1f))
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ReceptionMetric("Not Rcvd", "${collectionSummary.notReceivedCount}", Modifier.weight(1f))
+                Spacer(modifier = Modifier.weight(1f))
             }
 
             Text(
