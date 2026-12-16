@@ -118,11 +118,12 @@ async function listClinicCollection(env, clinicId, collection) {
   }));
 }
 
-export async function listClinicDoctors(env, clinicId) {
+export async function listClinicDoctorDirectory(env, clinicId) {
   const doctors = await listClinicCollection(env, clinicId, "doctors");
   const activeDoctors = doctors.filter(doctor => doctor.active === true && doctor.isRemoved !== true);
   const clinic = await getClinic(env, clinicId);
-  if (clinic?.doctorName && !doctors.some(doctor => doctor.id === "legacy-primary")) {
+  const legacyAdded = Boolean(clinic?.doctorName && !doctors.some(doctor => doctor.id === "legacy-primary"));
+  if (legacyAdded) {
     activeDoctors.push({ id:"legacy-primary", doctorId:"legacy-primary", clinicId, name:clinic.doctorName,
       specialization:clinic.doctorSpecialization || "", active:true, legacy:true });
   }
@@ -134,7 +135,20 @@ export async function listClinicDoctors(env, clinicId) {
     if (valA !== valB) return valA - valB;
     return (a.doctorId || a.id || "").localeCompare(b.doctorId || b.id || "");
   });
-  return activeDoctors;
+  return {
+    doctors: activeDoctors,
+    diagnostics: {
+      firestoreRecords: doctors.length,
+      activeRecords: doctors.filter(doctor => doctor.active === true && doctor.isRemoved !== true).length,
+      inactiveRecords: doctors.filter(doctor => doctor.active !== true).length,
+      removedRecords: doctors.filter(doctor => doctor.isRemoved === true).length,
+      legacyAdded,
+      returnedDoctors: activeDoctors.length
+    }
+  };
+}
+export async function listClinicDoctors(env, clinicId) {
+  return (await listClinicDoctorDirectory(env, clinicId)).doctors;
 }
 export async function listAllClinicDoctorsRaw(env, clinicId) {
   return listClinicCollection(env, clinicId, "doctors");
