@@ -313,6 +313,9 @@ const whatsappHref = (num?: string) => {
 };
 
 export default function App() {
+  const [language,setLanguage]=useState<AppLanguage>(()=>{const saved=window.localStorage.getItem("clinicqueue-patient-language");return saved==="KANNADA"||saved==="HINDI"||saved==="MARATHI"?saved:"ENGLISH";});
+  const t=(key:string)=>UI_TEXT[language][key]||UI_TEXT.ENGLISH[key]||key;
+  useEffect(()=>{window.localStorage.setItem("clinicqueue-patient-language",language);document.documentElement.lang=language==="KANNADA"?"kn":language==="HINDI"?"hi":language==="MARATHI"?"mr":"en";},[language]);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   const [syncWarning, setSyncWarning] = useState("");
