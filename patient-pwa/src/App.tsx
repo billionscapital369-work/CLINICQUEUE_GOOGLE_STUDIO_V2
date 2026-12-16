@@ -960,6 +960,16 @@ export default function App() {
               </div>
 
               <label className="doctor-search"><span>Find a doctor</span><input type="search" value={doctorSearch} onChange={e => setDoctorSearch(e.target.value)} placeholder="Search by name or speciality" /></label>
+              {doctorsLoaded && !doctorError && doctors.length > 0 && (
+                <p className="directory-count" aria-live="polite">
+                  {doctorSearch.trim()
+                    ? `Showing ${filteredDoctors.length} of ${doctors.length} active doctors`
+                    : `All ${doctors.length} active doctors are displayed`}
+                  {doctorDiagnostics && doctorDiagnostics.returnedDoctors !== doctors.length
+                    ? ` · API directory returned ${doctorDiagnostics.returnedDoctors}`
+                    : ""}
+                </p>
+              )}
               {!doctorsLoaded && <p className="muted">{t("loadingDoctors")}</p>}
               {doctorError && (
                 <div className="alert" role="alert">
