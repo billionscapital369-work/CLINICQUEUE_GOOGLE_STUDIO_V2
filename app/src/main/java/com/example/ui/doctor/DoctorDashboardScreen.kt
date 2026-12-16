@@ -479,18 +479,18 @@ fun DoctorDashboardScreen(
             item(key = "active_queue_heading") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = "${strings.activeQueueTitle} (${activeQueue.size})",
                         style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.weight(1f),
                     )
                     Text(
                         text = "$completedCount completed in register",
                         style = MaterialTheme.typography.labelMedium,
                         color = StatusInTownDarkGreen,
-                        modifier = Modifier.weight(1f),
                     )
                 }
             }
