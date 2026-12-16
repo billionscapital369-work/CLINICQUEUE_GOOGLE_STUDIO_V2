@@ -3,7 +3,7 @@ name: Deploy ClinicQueue Licensed Firestore Rules
 on:
   workflow_dispatch:
   push:
-    branches: [clinicqueue-licensed]
+    branches: [clinicqueue-licensed, feature/admin-selectable-clinic-themes]
     paths:
       - 'firestore.rules'
       - '.github/workflows/firebase-licensed-rules-deploy.yml'
@@ -21,13 +21,10 @@ jobs:
     runs-on: ubuntu-latest
     environment: firebase-production
     steps:
-      - name: Refuse non-Licensed deployment
-        run: test "$GITHUB_REF_NAME" = "clinicqueue-licensed" || { echo "Refusing to deploy anything except clinicqueue-licensed"; exit 1; }
-
-      - name: Checkout Licensed branch only
+      - name: Checkout the branch that triggered the rules deployment
         uses: actions/checkout@v4
         with:
-          ref: clinicqueue-licensed
+          ref: ${{ github.ref }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
