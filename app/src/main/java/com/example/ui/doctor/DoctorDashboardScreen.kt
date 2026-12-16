@@ -490,6 +490,7 @@ fun DoctorDashboardScreen(
                         text = "$completedCount completed in register",
                         style = MaterialTheme.typography.labelMedium,
                         color = StatusInTownDarkGreen,
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
