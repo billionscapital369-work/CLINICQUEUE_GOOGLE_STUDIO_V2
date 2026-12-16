@@ -2,40 +2,40 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// ClinicQueue palette inspired by the supplied brand reference.
-val ClinicBluePrimary = Color(0xFF00B4F0)       // Cyan accent
-val ClinicBlueOnPrimary = Color(0xFF05080B)
-val ClinicBlueContainer = Color(0xFFDDF6FF)
-val ClinicBlueOnContainer = Color(0xFF0E1A24)
+// Premium healthcare palette: clean whites, calm teal, and deep clinical blue.
+val ClinicBluePrimary = Color(0xFF087F8C)
+val ClinicBlueOnPrimary = Color(0xFFFFFFFF)
+val ClinicBlueContainer = Color(0xFFD9F1F1)
+val ClinicBlueOnContainer = Color(0xFF10383D)
 
-val ClinicRoyalSecondary = Color(0xFF0E1A24)    // Slate depth
+val ClinicRoyalSecondary = Color(0xFF173B57)
 val ClinicRoyalOnSecondary = Color(0xFFFFFFFF)
-val ClinicRoyalContainer = Color(0xFFE7F0F5)
-val ClinicRoyalOnContainer = Color(0xFF0E1A24)
+val ClinicRoyalContainer = Color(0xFFE2EDF4)
+val ClinicRoyalOnContainer = Color(0xFF173247)
 
-val ClinicCyanTertiary = Color(0xFF00B4F0)
-val ClinicCyanOnTertiary = Color(0xFF05080B)
-val ClinicCyanContainer = Color(0xFFDDF6FF)
-val ClinicCyanOnContainer = Color(0xFF0E1A24)
+val ClinicCyanTertiary = Color(0xFF2A9D98)
+val ClinicCyanOnTertiary = Color(0xFFFFFFFF)
+val ClinicCyanContainer = Color(0xFFDDF3F0)
+val ClinicCyanOnContainer = Color(0xFF123B39)
 
-val ClinicBackgroundLight = Color(0xFFF1FAFD)
+val ClinicBackgroundLight = Color(0xFFF5FAFC)
 val ClinicSurfaceLight = Color(0xFFFFFFFF)
-val ClinicSurfaceVariantLight = Color(0xFFEAF5F9)
-val ClinicOnSurfaceLight = Color(0xFF0E1A24)
-val ClinicOnSurfaceVariantLight = Color(0xFF526674)
-val ClinicOutlineLight = Color(0xFFCADDE5)
+val ClinicSurfaceVariantLight = Color(0xFFECF4F7)
+val ClinicOnSurfaceLight = Color(0xFF172B3A)
+val ClinicOnSurfaceVariantLight = Color(0xFF526A78)
+val ClinicOutlineLight = Color(0xFFD2E0E6)
 
-val ClinicBluePrimaryDark = Color(0xFF38C5F5)
-val ClinicBlueOnPrimaryDark = Color(0xFF04141C)
-val ClinicBlueContainerDark = Color(0xFF12394B)
-val ClinicBlueOnContainerDark = Color(0xFFDDF6FF)
+val ClinicBluePrimaryDark = Color(0xFF62C5C2)
+val ClinicBlueOnPrimaryDark = Color(0xFF062B30)
+val ClinicBlueContainerDark = Color(0xFF16454B)
+val ClinicBlueOnContainerDark = Color(0xFFD9F1F1)
 
-val ClinicBackgroundDark = Color(0xFF05080B)
-val ClinicSurfaceDark = Color(0xFF0E1A24)
-val ClinicSurfaceVariantDark = Color(0xFF172A37)
-val ClinicOnSurfaceDark = Color(0xFFF5FBFD)
-val ClinicOnSurfaceVariantDark = Color(0xFFB6C8D1)
-val ClinicOutlineDark = Color(0xFF536B79)
+val ClinicBackgroundDark = Color(0xFF0B1720)
+val ClinicSurfaceDark = Color(0xFF122330)
+val ClinicSurfaceVariantDark = Color(0xFF1A3040)
+val ClinicOnSurfaceDark = Color(0xFFF1F7FA)
+val ClinicOnSurfaceVariantDark = Color(0xFFB8CBD4)
+val ClinicOutlineDark = Color(0xFF49616E)
 
 // Semantic healthcare status tokens remain distinct from the brand accent.
 val StatusInTownDarkGreen = Color(0xFF1B5E20)
