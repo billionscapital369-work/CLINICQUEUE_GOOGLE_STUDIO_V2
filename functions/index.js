@@ -351,3 +351,35 @@ exports.sendQueueVoiceAlerts = onCall({ region: "asia-south1", enforceAppCheck: 
 
   return { results };
 });
+
+
+const { toPublicClinic } = require("./clinic-profile-core");
+
+function requirePatientClinicSession(request) {
+  if (!request.auth) fail("unauthenticated", "Start a patient session before loading the clinic.");
+  if (!isLicenseClaimsCurrent(request.auth.token || {}, "gen-lang-client-0473210133", Date.now())) {
+    fail("permission-denied", "The ClinicQueue patient session is not licensed or has expired.");
+  }
+}
+
+function validClinicDocumentId(value) {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
+}
+
+exports.getPatientClinicProfile = onCall({ region: "asia-south1", enforceAppCheck: false }, async (request) => {
+  requirePatientClinicSession(request);
+  const clinicId = String(request.data?.clinicId || "").trim();
+  if (!validClinicDocumentId(clinicId)) fail("invalid-argument", "Invalid clinic link.");
+  const snap = await db.collection("clinics").doc(clinicId).get();
+  if (!snap.exists) fail("not-found", "Clinic link not found or inactive.");
+  const clinic = toPublicClinic(snap.id, snap.data());
+  if (!clinic) fail("not-found", "Clinic link not found or inactive.");
+  return { clinic };
+});
+
+exports.listPatientClinicProfiles = onCall({ region: "asia-south1", enforceAppCheck: false }, async (request) => {
+  requirePatientClinicSession(request);
+  const snap = await db.collection("clinics").where("active", "==", true).limit(100).get();
+  const clinics = snap.docs.map((item) => toPublicClinic(item.id, item.data())).filter(Boolean);
+  return { clinics };
+});
