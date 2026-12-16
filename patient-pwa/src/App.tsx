@@ -107,7 +107,7 @@ type Appointment = {
 };
 
 const env = import.meta.env;
-const DEFAULT_CLINIC_API_URL = "https://clinicqueue-licensed-clinic-api.billionscapital369.workers.dev";
+const DEFAULT_CLINIC_API_URL = "https://clinicqueue-licensed-clinic-api.ezygames1234.workers.dev";
 const DEFAULT_FIRESTORE_DB_ID = "ai-studio-android-clinicqu-d90fe0ba-7acf-428e-ac17-bb65b0b1aa0f";
 
 const CLINIC_API_URL =
