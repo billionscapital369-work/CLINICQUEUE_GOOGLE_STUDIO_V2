@@ -61,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.auth.DriveAuthOutcome
 import com.example.auth.GoogleDriveOAuthHelper
+import com.example.domain.QueueStatus
 import com.example.domain.Appointment
 import com.example.domain.Clinic
 import com.example.domain.PatientProfileRecord
@@ -147,7 +148,21 @@ internal fun AdminOutreachAndDriveSectionCard(
                     whatsappConsentDate = existing?.whatsappConsentDate?.ifBlank { latest.operatingDate } ?: latest.operatingDate,
                 )
             }
-        byMobile.values.sortedBy { it.name.lowercase() }
+        // Hide patients whose appointment history is entirely completed from the active
+        // patient list. Keep anyone with a non-completed appointment visible, and retain
+        // directory-only patients. This is display filtering only; no Firestore records are changed.
+        val completedOnlyMobiles = appointments
+            .filter { it.patientName.isNotBlank() && it.mobileNumber.isNotBlank() }
+            .groupBy { it.mobileNumber }
+            .filterValues { patientAppointments ->
+                patientAppointments.isNotEmpty() &&
+                    patientAppointments.all { it.queueStatusEnum() == QueueStatus.COMPLETED }
+            }
+            .keys
+
+        byMobile.values
+            .filterNot { it.mobileNumber in completedOnlyMobiles }
+            .sortedBy { it.name.lowercase() }
     }
 
     val villages = remember(patientRecords) {
