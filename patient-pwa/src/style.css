@@ -43,7 +43,7 @@
 }
 :root[data-theme="gold-navy"] {
   --brand: #14213d; --brand-strong: #0b1630; --brand-highlight: #fca311;
-  --navy: #14213d; --text: #161b26; --muted: #596273;
+  --navy: #14213d; --text: #000000; --muted: #596273;
   --surface: #ffffff; --background: #f5f6f8; --surface-soft: #e5e5e5;
   --border: #c7ccd4; --border-strong: #9ca3af;
   --focus-ring: #fca31140; --panel-shadow: #14213d0a;
