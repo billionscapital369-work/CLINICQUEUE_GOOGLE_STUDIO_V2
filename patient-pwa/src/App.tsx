@@ -341,6 +341,8 @@ export default function App() {
   const [doctorError, setDoctorError] = useState("");
   const [doctorDiagnostics, setDoctorDiagnostics] = useState<{ firestoreRecords: number; activeRecords: number; inactiveRecords: number; removedRecords: number; legacyAdded: boolean; returnedDoctors: number; clientActiveDoctors: number } | null>(null);
   const [doctorId, setDoctorId] = useState("");
+  const [doctorSearch, setDoctorSearch] = useState("");
+  const filteredDoctors = useMemo(() => doctors.filter(d => [d.name,d.designation,d.specialization,d.qualification].filter(Boolean).join(" ").toLowerCase().includes(doctorSearch.trim().toLowerCase())), [doctors, doctorSearch]);
   const selectedDoctor = doctors.find(d => d.id === doctorId);
 
   const [doctorPlans, setDoctorPlans] = useState<Record<string, AvailabilityPlan>>({});
@@ -812,7 +814,7 @@ export default function App() {
       </header>
 
       {clinic && (
-        <section className="panel clinic-info-card">
+        <section className="panel clinic-info-card" id="clinic-settings">
           <div className="clinic-details-grid">
             {clinic.workingHours && (
               <div className="info-chip">
@@ -950,7 +952,11 @@ export default function App() {
       ) : (
         clinic && (
           <>
-            <section className="panel">
+            <section className="patient-welcome" id="home">
+              <div className="welcome-copy"><span className="welcome-kicker">YOUR HEALTH, ONE STEP CLOSER</span><h2>Hello{ name.trim() ? ", " + name.trim().split(" ")[0] : " there" } 👋</h2><p>Book your next check-up in seconds.</p></div>
+              <div className="welcome-mark" aria-hidden="true">✚</div>
+            </section>
+            <section className="panel" id="doctor-directory">
               <div className="step">
                 <span>1</span>
                 <div>
@@ -959,6 +965,7 @@ export default function App() {
                 </div>
               </div>
 
+              <label className="doctor-search"><span>Find a doctor</span><input type="search" value={doctorSearch} onChange={e => setDoctorSearch(e.target.value)} placeholder="Search by name or speciality" /></label>
               {!doctorsLoaded && <p className="muted">{t("loadingDoctors")}</p>}
               {doctorDiagnostics && (
                 <p className="muted" role="status">
@@ -975,7 +982,7 @@ export default function App() {
               )}
 
               <div className="doctor-grid">
-                {doctors.map(doc => {
+                {filteredDoctors.map(doc => {
                   const selected = doc.id === doctorId;
                   const tone = statusTone(doc.currentLocationStatus);
                   const currentTodayLabel =
@@ -1040,7 +1047,7 @@ export default function App() {
             </section>
 
             {selectedDoctor && (
-              <section className="panel">
+              <section className="panel booking-panel" id="booking-details">
                 <div className="step">
                   <span>2</span>
                   <div>
@@ -1049,7 +1056,12 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="date-strip" role="listbox" aria-label="Upcoming dates">
+                <div className="doctor-profile-banner">
+                {selectedDoctor.photoImageData ? <img src={selectedDoctor.photoImageData} alt={selectedDoctor.name} /> : <div className="doctor-profile-placeholder">{selectedDoctor.name.slice(0,1).toUpperCase()}</div>}
+                <div className="doctor-profile-copy"><span>SELECTED SPECIALIST</span><h2>{selectedDoctor.name}</h2><p>{[selectedDoctor.designation,selectedDoctor.specialization,selectedDoctor.qualification].filter(Boolean).join(" · ") || "Consulting Doctor"}</p><small>{formatWorkingDays(selectedDoctor.workingDays)}{selectedDoctor.startTime && selectedDoctor.endTime ? ` · ${selectedDoctor.startTime}–${selectedDoctor.endTime}` : ""}</small></div>
+                <span className={"status-pill " + statusTone(selectedDoctor.currentLocationStatus)}>{statusLabel(selectedDoctor.currentLocationStatus)}</span>
+              </div>
+              <div className="date-strip" role="listbox" aria-label="Upcoming dates">
                   {upcomingDays.map(item => {
                     const active = item.dateKey === date;
                     const tone = item.resolved.bookable ? "open" : "closed";
@@ -1178,6 +1190,12 @@ export default function App() {
       )}
 
 
+      <nav className="patient-bottom-nav" aria-label="Patient navigation">
+        <a href="#home"><span>⌂</span>Home</a>
+        <a href="#booking-details"><span>▣</span>Appointment</a>
+        <a href={clinic?.whatsappNumber ? whatsappHref(clinic.whatsappNumber) : clinic?.contactNumber ? "tel:" + clinic.contactNumber.replace(/\s+/g, "") : "#clinic-settings"} target={clinic?.whatsappNumber ? "_blank" : undefined} rel={clinic?.whatsappNumber ? "noopener noreferrer" : undefined}><span>◌</span>Chat</a>
+        <a href="#clinic-settings"><span>⚙</span>Settings</a>
+      </nav>
       <footer className="site-footer">
         ClinicQueue • Patient details are shared only with {clinic?.clinicName || "your clinic"} to manage your visit.
         <span className="developer-credit">
