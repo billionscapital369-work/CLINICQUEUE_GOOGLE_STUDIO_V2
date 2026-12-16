@@ -410,3 +410,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }
+
+
+/* Patient language selector */
+.header-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:flex-end}
+.language-control{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:.78rem;font-weight:700}
+.language-control select{min-height:40px;max-width:150px;border:1px solid var(--line);border-radius:12px;padding:8px 30px 8px 10px;background:#fff;color:var(--ink);font:inherit;font-weight:700}
+@media(max-width:560px){.header-tools{width:100%;justify-content:space-between}.language-control{flex:1}.language-control select{max-width:130px}}
