@@ -144,6 +144,14 @@
             "package_name": "com.aistudio.clinicqueue.mvrkpx",
             "certificate_hash": "8ed02e53f0d625709d4466fd69062692727b45c8"
           }
+        },
+        {
+          "client_id": "957626701621-k16ojp2484a3a8ctl6tg4slcgv7offot.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.clinicqueue.mvrkpx",
+            "certificate_hash": "99dad59b5e5e808c63190e19a24bf77e6b811f0d"
+          }
         }
       ],
       "api_key": [
