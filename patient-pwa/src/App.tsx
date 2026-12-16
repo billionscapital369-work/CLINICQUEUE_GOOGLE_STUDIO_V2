@@ -872,27 +872,21 @@ export default function App() {
       )}
 
       {booking ? (
-        <section className="panel success">
-          <p className="eyebrow">{t("confirmed")}</p>
-          <h2>{t("token")}</h2>
+        <section className="panel success booking-confirmation">
+          <div className="confirmation-heading"><span className="confirmation-check" aria-hidden="true">✓</span><div><p className="eyebrow">{t("confirmed")}</p><h2>{t("token")}</h2></div></div>
           <div className="token">{appointment?.queueLabel || booking.queueLabel || `Q-${booking.queueNumber}`}</div>
-          {(appointment?.doctorName || selectedDoctor) && (
-            <p>
-              {t("doctor")}: <strong>{appointment?.doctorName || selectedDoctor?.name}</strong>
-              {(appointment?.doctorSpecialization || selectedDoctor?.specialization)
-                ? " · " + (appointment?.doctorSpecialization || selectedDoctor?.specialization)
-                : ""}
-            </p>
-          )}
-          <p>
-            {t("date")}: <strong>{appointment?.operatingDate || date}</strong> · {t("reference")}: <strong>{booking.bookingRef}</strong>
-          </p>
+          <div className="confirmation-details">
+            {(appointment?.doctorName || selectedDoctor) && <div><span>{t("doctor")}</span><strong>{appointment?.doctorName || selectedDoctor?.name}{(appointment?.doctorSpecialization || selectedDoctor?.specialization) ? " · " + (appointment?.doctorSpecialization || selectedDoctor?.specialization) : ""}</strong></div>}
+            <div><span>{t("date")}</span><strong>{appointment?.operatingDate || date}</strong></div>
+            <div><span>{t("reference")}</span><strong>{booking.bookingRef}</strong></div>
+            <div><span>Patient</span><strong>{appointment?.patientName || name}</strong></div>
+          </div>
           <p>
             {booking.reused
               ? "We found your existing booking and reused its queue number."
               : "Your place in this doctor’s independent queue has been reserved."}
           </p>
-          <div className="notice">
+          <div className="notice confirmation-payment-status">
             Advance payment status: <strong>{appointment?.paymentStatus || "PENDING"}</strong>. Payment is optional to reserve your queue
             number; reception verifies all payments separately.
           </div>
@@ -967,11 +961,6 @@ export default function App() {
 
               <label className="doctor-search"><span>Find a doctor</span><input type="search" value={doctorSearch} onChange={e => setDoctorSearch(e.target.value)} placeholder="Search by name or speciality" /></label>
               {!doctorsLoaded && <p className="muted">{t("loadingDoctors")}</p>}
-              {doctorDiagnostics && (
-                <p className="muted" role="status">
-                  Directory check: {doctorDiagnostics.firestoreRecords} saved records · {doctorDiagnostics.activeRecords} active · {doctorDiagnostics.inactiveRecords} inactive · {doctorDiagnostics.removedRecords} removed · {doctorDiagnostics.returnedDoctors} sent by server · {doctorDiagnostics.clientActiveDoctors} shown in portal · Legacy primary {doctorDiagnostics.legacyAdded ? "added" : "not added"}.
-                </p>
-              )}
               {doctorError && (
                 <div className="alert" role="alert">
                   {doctorError} Retrying automatically.
@@ -1190,12 +1179,12 @@ export default function App() {
       )}
 
 
-      <nav className="patient-bottom-nav" aria-label="Patient navigation">
+      {!booking && <nav className="patient-bottom-nav" aria-label="Patient navigation">
         <a href="#home"><span>⌂</span>Home</a>
         <a href="#booking-details"><span>▣</span>Appointment</a>
         <a href={clinic?.whatsappNumber ? whatsappHref(clinic.whatsappNumber) : clinic?.contactNumber ? "tel:" + clinic.contactNumber.replace(/\s+/g, "") : "#clinic-settings"} target={clinic?.whatsappNumber ? "_blank" : undefined} rel={clinic?.whatsappNumber ? "noopener noreferrer" : undefined}><span>◌</span>Chat</a>
         <a href="#clinic-settings"><span>⚙</span>Settings</a>
-      </nav>
+      </nav>}
       <footer className="site-footer">
         ClinicQueue • Patient details are shared only with {clinic?.clinicName || "your clinic"} to manage your visit.
         <span className="developer-credit">
