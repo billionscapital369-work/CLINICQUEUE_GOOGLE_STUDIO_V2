@@ -538,10 +538,15 @@ internal fun AdminOutreachAndDriveSectionCard(
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Enable WhatsApp Business API", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Enable WhatsApp Business API",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
                     Switch(
                         checked = selectedClinic.whatsappEnabled,
                         onCheckedChange = { onUpdateWhatsAppSettings(selectedClinic, it, whatsappKeyInput) },
