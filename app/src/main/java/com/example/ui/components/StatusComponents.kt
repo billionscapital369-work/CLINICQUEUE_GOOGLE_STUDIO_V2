@@ -372,6 +372,8 @@ fun QueueStatusChip(
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             color = fg,
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
         )
     }
@@ -410,6 +412,8 @@ fun PaymentStatusChip(
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = fg,
+                maxLines = 1,
+                softWrap = false,
             )
         }
     }
