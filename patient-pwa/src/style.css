@@ -484,3 +484,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
  .booking-confirmation .payment{align-items:flex-start}
  .booking-confirmation .upi-qr-image{width:88px;height:88px}
 }
+
+
+/* Clear feedback that the directory is complete and searchable. */
+.directory-count{margin:0 0 14px;color:var(--brand-strong);font-size:12px;font-weight:800;letter-spacing:.01em}
+.doctor-grid{align-items:stretch}
+.doctor-card{width:100%;text-align:left;cursor:pointer}
+.doctor-card:focus-visible{outline:3px solid var(--focus-ring);outline-offset:3px}
