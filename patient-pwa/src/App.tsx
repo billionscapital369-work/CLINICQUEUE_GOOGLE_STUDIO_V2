@@ -346,7 +346,6 @@ export default function App() {
   const [family, setFamily] = useState(false);
   const [booking, setBooking] = useState<Booking | null>(null);
   const [appointment, setAppointment] = useState<Appointment | null>(null);
-  const [myAppointments, setMyAppointments] = useState<Appointment[]>([]);
   const [busy, setBusy] = useState(false);
   const [actionBusyId, setActionBusyId] = useState("");
 
@@ -606,20 +605,23 @@ export default function App() {
     };
   }, [clinicId, ready, syncRetryVersion]);
 
-  // 5. Real-time patient's own appointments listener
+  // 5. Subscribe only to the exact appointment created in this page session.
+  // Do not query every appointment for the anonymous Firebase UID: a shared mobile
+  // browser can reuse that UID across different patients on the same device.
   useEffect(() => {
-    if (!clinicId || !ready || !uid || !db) {
-      setMyAppointments([]);
+    if (!clinicId || !ready || !db || !booking?.appointmentId) {
+      setAppointment(null);
       return;
     }
-    const q = query(collection(db, "clinics", clinicId, "appointments"), where("bookedByUid", "==", uid));
+    const appointmentRef = doc(db, "clinics", clinicId, "appointments", booking.appointmentId);
     const unsub = onSnapshot(
-      q,
+      appointmentRef,
       snap => {
-        const rows = snap.docs
-          .map(d => ({ id: d.id, ...(d.data() as Appointment) }))
-          .sort((a, b) => (b.operatingDate + String(b.queueNumber).padStart(4, "0")).localeCompare(a.operatingDate + String(a.queueNumber).padStart(4, "0")));
-        setMyAppointments(rows);
+        if (!snap.exists()) {
+          setAppointment(null);
+          return;
+        }
+        setAppointment({ id: snap.id, ...(snap.data() as Appointment) });
       },
       error => {
         setSyncWarning(error?.code === "permission-denied"
@@ -628,17 +630,7 @@ export default function App() {
       }
     );
     return () => unsub();
-  }, [clinicId, ready, uid, syncRetryVersion]);
-
-  // Sync live appointment for active booking confirmation card
-  useEffect(() => {
-    if (!booking?.appointmentId) {
-      setAppointment(null);
-      return;
-    }
-    const matched = myAppointments.find(a => a.id === booking.appointmentId);
-    if (matched) setAppointment(matched);
-  }, [booking?.appointmentId, myAppointments]);
+  }, [clinicId, ready, booking?.appointmentId, syncRetryVersion]);
 
   // REST check for selected doctor & date (exact server parity + fallback)
   useEffect(() => {
@@ -1253,41 +1245,6 @@ export default function App() {
         )
       )}
 
-      {myAppointments.length > 0 && (
-        <section className="panel">
-          <div className="step">
-            <span>✓</span>
-            <div>
-              <h2>Your live queue status</h2>
-              <p>Only the status of bookings linked to your signed-in account is shown here.</p>
-            </div>
-          </div>
-          <div className="bookings-list">
-            {myAppointments.map(appt => {
-              const docObj = doctors.find(d => d.id === appt.doctorId);
-              return (
-                <article key={appt.id || appt.bookingRef} className="booking-item">
-                  <div className="booking-item-top">
-                    <span className="token-mini">{appt.queueLabel || `Q-${appt.queueNumber}`}</span>
-                    <div>
-                      <strong>{appt.doctorName || "Clinic appointment"}</strong>
-                      <p className="muted small">{appt.operatingDate}</p>
-                    </div>
-                    <span className={"status-pill " + (appt.queueStatus === "COMPLETED" || appt.queueStatus === "IN_CONSULTATION" ? "ok" : appt.queueStatus === "CANCELLED" ? "off" : "warn")}>
-                      {appt.queueStatus.replaceAll("_", " ")}
-                    </span>
-                  </div>
-                  {docObj && docObj.activeOperatingDate === appt.operatingDate && docObj.currentQueueNumber ? (
-                    <div className="booking-item-meta">
-                      <span>Now consulting: <strong>Q-{docObj.currentQueueNumber}</strong></span>
-                    </div>
-                  ) : null}
-                </article>
-              );
-            })}
-          </div>
-        </section>
-      )}}
 
       <footer className="site-footer">
         ClinicQueue • Patient details are shared only with {clinic?.clinicName || "your clinic"} to manage your visit.
