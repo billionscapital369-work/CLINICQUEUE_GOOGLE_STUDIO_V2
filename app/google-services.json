@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "957626701621-087q2ecdej3pvpi7nmfqn13li9sm48or.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.clinicqueue.mvrkpx",
+            "certificate_hash": "f24e8c9ab6e5819d0b7f6eca3b9fae803c0825ab"
+          }
+        },
+        {
           "client_id": "957626701621-32r7r069j3uemuc8co2s2u0mh2f7pv3v.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
