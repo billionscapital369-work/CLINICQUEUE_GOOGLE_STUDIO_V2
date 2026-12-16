@@ -2,7 +2,7 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 import { PROJECT_ID, validateFirebaseClaims, corsHeaders, createLicensedCustomToken, isLicenseClaimsCurrent } from "./auth-core.js";
 import { fetchAndVerifyMasterLicense, LicenseRejectionError } from "./license-core.js";
 import {
-  getClinic, listActiveClinics, getClinicSubdocument, listClinicDoctors, getClinicDoctor,
+  getClinic, listActiveClinics, getClinicSubdocument, listClinicDoctors, listClinicDoctorDirectory, getClinicDoctor,
   listAllClinicDoctorsRaw, listAllClinicReceptionistsRaw, patchFirestoreDocument,
   firestoreRequest, decodeFirestoreFields
 } from "./firestore-rest.js";
@@ -554,8 +554,11 @@ async function routeData(request, env, identity) {
     if (!validId(clinicId)) throw new Error("INVALID_CLINIC");
     const clinic = await getClinic(env, clinicId);
     if (!clinic || clinic.active !== true) throw new Error("CLINIC_NOT_FOUND");
-    const doctors = await listClinicDoctors(env, clinicId);
-    return { doctors: doctors.map(doctor => pick(doctor, doctorPublicFields)) };
+    const directory = await listClinicDoctorDirectory(env, clinicId);
+    return {
+      doctors: directory.doctors.map(doctor => pick(doctor, doctorPublicFields)),
+      diagnostics: directory.diagnostics
+    };
   }
   if (parts.length === 3 && parts[1] === "clinics" && request.method === "GET") {
     const clinicId = parts[2];
