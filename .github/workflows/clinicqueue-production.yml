@@ -82,26 +82,23 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
-      - name: Restore permanent CI debug signing key
-        env:
-          ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
-          ANDROID_DEBUG_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_DEBUG_KEYSTORE_PASSWORD }}
-          ANDROID_DEBUG_KEY_ALIAS: ${{ secrets.ANDROID_DEBUG_KEY_ALIAS }}
-          ANDROID_DEBUG_KEY_PASSWORD: ${{ secrets.ANDROID_DEBUG_KEY_PASSWORD }}
+      - name: Generate temporary preview debug signing key
         run: |
-          test -n "$ANDROID_DEBUG_KEYSTORE_BASE64" || { echo "::error::Missing ANDROID_DEBUG_KEYSTORE_BASE64 secret."; exit 1; }
-          test -n "$ANDROID_DEBUG_KEYSTORE_PASSWORD" || { echo "::error::Missing ANDROID_DEBUG_KEYSTORE_PASSWORD secret."; exit 1; }
-          test -n "$ANDROID_DEBUG_KEY_ALIAS" || { echo "::error::Missing ANDROID_DEBUG_KEY_ALIAS secret."; exit 1; }
-          test -n "$ANDROID_DEBUG_KEY_PASSWORD" || { echo "::error::Missing ANDROID_DEBUG_KEY_PASSWORD secret."; exit 1; }
-          printf '%s' "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$GITHUB_WORKSPACE/debug.keystore"
-          test -s "$GITHUB_WORKSPACE/debug.keystore"
-          keytool -list -keystore "$GITHUB_WORKSPACE/debug.keystore" -storepass "$ANDROID_DEBUG_KEYSTORE_PASSWORD" -alias "$ANDROID_DEBUG_KEY_ALIAS" >/dev/null
+          keytool -genkeypair -v \
+            -keystore "$GITHUB_WORKSPACE/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
       - name: Build debug APK
         env:
           ANDROID_DEBUG_KEYSTORE_PATH: ${{ github.workspace }}/debug.keystore
-          ANDROID_DEBUG_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_DEBUG_KEYSTORE_PASSWORD }}
-          ANDROID_DEBUG_KEY_ALIAS: ${{ secrets.ANDROID_DEBUG_KEY_ALIAS }}
-          ANDROID_DEBUG_KEY_PASSWORD: ${{ secrets.ANDROID_DEBUG_KEY_PASSWORD }}
+          ANDROID_DEBUG_KEYSTORE_PASSWORD: android
+          ANDROID_DEBUG_KEY_ALIAS: androiddebugkey
+          ANDROID_DEBUG_KEY_PASSWORD: android
         run: ./gradlew --no-daemon :app:assembleDebug
 
       - name: Upload debug APK
