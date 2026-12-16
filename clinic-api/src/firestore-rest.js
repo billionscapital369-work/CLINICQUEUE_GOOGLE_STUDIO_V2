@@ -100,9 +100,26 @@ export async function getClinicSubdocument(env, clinicId, collection, documentId
 }
 
 
+async function listClinicCollection(env, clinicId, collection) {
+  const documents = [];
+  let pageToken = "";
+  do {
+    const tokenQuery = pageToken ? "&pageToken=" + encodeURIComponent(pageToken) : "";
+    const result = await firestoreRequest(
+      env,
+      "clinics/" + encodeURIComponent(clinicId) + "/" + collection + "?pageSize=100" + tokenQuery
+    );
+    documents.push(...(result?.documents || []));
+    pageToken = result?.nextPageToken || "";
+  } while (pageToken);
+  return documents.map(doc => ({
+    ...decodeFirestoreFields(doc.fields || {}),
+    id: doc.name.split("/").pop()
+  }));
+}
+
 export async function listClinicDoctors(env, clinicId) {
-  const result = await firestoreRequest(env, "clinics/" + encodeURIComponent(clinicId) + "/doctors?pageSize=100");
-  const doctors = (result?.documents || []).map(doc => ({ ...decodeFirestoreFields(doc.fields || {}), id: doc.name.split("/").pop() }));
+  const doctors = await listClinicCollection(env, clinicId, "doctors");
   const activeDoctors = doctors.filter(doctor => doctor.active === true && doctor.isRemoved !== true);
   const clinic = await getClinic(env, clinicId);
   if (clinic?.doctorName && !doctors.some(doctor => doctor.id === "legacy-primary")) {
@@ -120,12 +137,10 @@ export async function listClinicDoctors(env, clinicId) {
   return activeDoctors;
 }
 export async function listAllClinicDoctorsRaw(env, clinicId) {
-  const result = await firestoreRequest(env, "clinics/" + encodeURIComponent(clinicId) + "/doctors?pageSize=100");
-  return (result?.documents || []).map(doc => ({ ...decodeFirestoreFields(doc.fields || {}), id: doc.name.split("/").pop() }));
+  return listClinicCollection(env, clinicId, "doctors");
 }
 export async function listAllClinicReceptionistsRaw(env, clinicId) {
-  const result = await firestoreRequest(env, "clinics/" + encodeURIComponent(clinicId) + "/receptionists?pageSize=100");
-  return (result?.documents || []).map(doc => ({ ...decodeFirestoreFields(doc.fields || {}), id: doc.name.split("/").pop() }));
+  return listClinicCollection(env, clinicId, "receptionists");
 }
 export async function patchFirestoreDocument(env, path, fieldsObj, fieldPaths) {
   const params = fieldPaths.map(p => "updateMask.fieldPaths=" + encodeURIComponent(p)).join("&");
