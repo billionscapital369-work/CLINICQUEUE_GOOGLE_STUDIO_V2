@@ -146,7 +146,8 @@ if (configured) {
   db = getFirestore(app, FIRESTORE_DB_ID);
 }
 
-const BOOKABLE_STATUSES = new Set(["IN_CLINIC", "IN_TOWN", "AVAILABLE_FOR_BOOKINGS"]);\n
+const BOOKABLE_STATUSES = new Set(["IN_CLINIC", "IN_TOWN", "AVAILABLE_FOR_BOOKINGS"]);
+
 type AppLanguage = "ENGLISH"|"KANNADA"|"HINDI"|"MARATHI";
 const LANGUAGE_OPTIONS:{value:AppLanguage;label:string}[]=[{value:"ENGLISH",label:"English"},{value:"KANNADA",label:"ಕನ್ನಡ"},{value:"HINDI",label:"हिन्दी"},{value:"MARATHI",label:"मराठी"}];
 const UI_TEXT:Record<AppLanguage,Record<string,string>>={
