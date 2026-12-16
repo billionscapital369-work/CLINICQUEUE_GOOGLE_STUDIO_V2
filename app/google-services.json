@@ -110,6 +110,14 @@
           }
         },
         {
+          "client_id": "957626701621-k7ashpag8dk6e9u6kvoc7ngjm4sngugm.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.clinicqueue.mvrkpx",
+            "certificate_hash": "4abc50aff52fc02c891e05ed6c146d4d1bf41ae3"
+          }
+        },
+        {
           "client_id": "957626701621-h880tvericmngcgn01r4l3cov7n5r62c.apps.googleusercontent.com",
           "client_type": 3
         }
