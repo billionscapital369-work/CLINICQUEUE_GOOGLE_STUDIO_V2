@@ -1258,63 +1258,36 @@ export default function App() {
           <div className="step">
             <span>✓</span>
             <div>
-              <h2>Your live bookings</h2>
-              <p>Updates automatically as reception and your doctor progress the queue.</p>
+              <h2>Your live queue status</h2>
+              <p>Only the status of bookings linked to your signed-in account is shown here.</p>
             </div>
           </div>
           <div className="bookings-list">
             {myAppointments.map(appt => {
               const docObj = doctors.find(d => d.id === appt.doctorId);
-              const isActionBusy = Boolean(appt.id && actionBusyId === appt.id);
               return (
                 <article key={appt.id || appt.bookingRef} className="booking-item">
                   <div className="booking-item-top">
                     <span className="token-mini">{appt.queueLabel || `Q-${appt.queueNumber}`}</span>
                     <div>
-                      <strong>{appt.patientName}</strong>
-                      <p className="muted small">
-                        {appt.operatingDate} · {appt.doctorName || "Unassigned"}
-                        {appt.bookingRef ? ` · ${appt.bookingRef}` : ""}
-                      </p>
+                      <strong>{appt.doctorName || "Clinic appointment"}</strong>
+                      <p className="muted small">{appt.operatingDate}</p>
                     </div>
                     <span className={"status-pill " + (appt.queueStatus === "COMPLETED" || appt.queueStatus === "IN_CONSULTATION" ? "ok" : appt.queueStatus === "CANCELLED" ? "off" : "warn")}>
                       {appt.queueStatus.replaceAll("_", " ")}
                     </span>
                   </div>
-                  <div className="booking-item-meta">
-                    <span>Payment: <strong>{appt.paymentStatus}</strong></span>
-                    {docObj && docObj.activeOperatingDate === appt.operatingDate && docObj.currentQueueNumber ? (
-                      <span>Chamber now at: <strong>Q-{docObj.currentQueueNumber}</strong></span>
-                    ) : null}
-                  </div>
-                  {appt.id && appt.queueStatus === "WAITING" && (
-                    <div className="booking-actions">
-                      {appt.paymentStatus === "PENDING" && upiUri && (
-                        <button
-                          type="button"
-                          className="secondary small-btn"
-                          disabled={isActionBusy}
-                          onClick={() => void markPaymentInitiated(appt.id!)}
-                        >
-                          Mark UPI Initiated
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="danger-btn small-btn"
-                        disabled={isActionBusy}
-                        onClick={() => void cancelWaitingAppointment(appt.id!)}
-                      >
-                        Cancel booking
-                      </button>
+                  {docObj && docObj.activeOperatingDate === appt.operatingDate && docObj.currentQueueNumber ? (
+                    <div className="booking-item-meta">
+                      <span>Now consulting: <strong>Q-{docObj.currentQueueNumber}</strong></span>
                     </div>
-                  )}
+                  ) : null}
                 </article>
               );
             })}
           </div>
         </section>
-      )}
+      )}}
 
       <footer className="site-footer">
         ClinicQueue • Patient details are shared only with {clinic?.clinicName || "your clinic"} to manage your visit.
