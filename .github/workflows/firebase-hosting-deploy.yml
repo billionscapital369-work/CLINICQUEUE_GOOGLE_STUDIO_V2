@@ -50,7 +50,6 @@ jobs:
           VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.VITE_FIREBASE_MESSAGING_SENDER_ID }}
           VITE_FIRESTORE_DATABASE_ID: ai-studio-android-clinicqu-d90fe0ba-7acf-428e-ac17-bb65b0b1aa0f
           VITE_CLINIC_API_URL: ${{ vars.VITE_CLINIC_API_URL || 'https://clinicqueue-licensed-clinic-api.ezygames1234.workers.dev' }}
-          VITE_FUNCTIONS_REGION: asia-south1
 
       - name: Authenticate Firebase CLI
         env:
