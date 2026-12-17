@@ -634,7 +634,7 @@ async function routeDataWithEdgeCache(request, env, identity) {
     ? "/__clinicqueue_edge_cache/v1/clinics/" + encodeURIComponent(clinicId) + "/doctors"
     : "/__clinicqueue_edge_cache/v1/clinics/" + encodeURIComponent(clinicId) + "/doctors/" +
       encodeURIComponent(availabilityMatch[2]) + "/availability/" + availabilityMatch[3];
-  const ttlSeconds = isDirectory ? 12 : 5;
+  const ttlSeconds = isDirectory ? 12 : 20;
   const cacheKey = new Request(new URL(cachePath, url.origin).toString(), { method: "GET" });
 
   try {
