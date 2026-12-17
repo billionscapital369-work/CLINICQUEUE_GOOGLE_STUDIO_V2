@@ -216,6 +216,16 @@ fun ClinicAdminScreen(
                         item(key = "patient_portal_share_card") {
                             PatientPortalShareCard(selectedClinic)
                         }
+                        item(key = "admin_today_activity_card") {
+                            AdminQueueMonitorCard(
+                                clinicId = selectedClinic.id,
+                                doctors = doctors,
+                                appointments = appointments,
+                                canEditSelected = canEditSelected,
+                                isBusy = isBusy,
+                                onRequestReassign = { appt -> reassignmentAppointmentId = appt.id },
+                            )
+                        }
                     }
                     item(key = "diagnostic_card") {
                         AdminDiagnosticsCard(currentUserId, currentUserEmail)
