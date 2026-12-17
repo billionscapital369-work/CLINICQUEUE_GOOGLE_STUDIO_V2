@@ -44,3 +44,5 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: d46f7a3a2dd6ab99aab4feaa64c8b8a4
+
+# Keep this workflow path in the deployment trigger so cache-only Worker changes deploy.
