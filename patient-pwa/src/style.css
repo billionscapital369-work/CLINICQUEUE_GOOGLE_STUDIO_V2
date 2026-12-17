@@ -671,3 +671,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     line-height: 1.4;
   }
 }
+
+
+/* Startup recovery: keep the portal shell visible while Firebase/licence checks reconnect. */
+.startup-status{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0;padding:12px 15px}
+.startup-status>span{flex:1 1 220px;color:var(--muted);font-size:13px}
+.startup-refresh{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:8px 13px;margin-left:8px;white-space:nowrap;font:inherit;font-size:12px;font-weight:800;cursor:pointer}
+@media(max-width:560px){.startup-status{align-items:flex-start}.startup-refresh{margin:4px 0 0 auto}}
