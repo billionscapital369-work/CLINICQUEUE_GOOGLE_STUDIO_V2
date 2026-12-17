@@ -120,6 +120,13 @@ const FIRESTORE_DB_ID =
     ? env.VITE_FIRESTORE_DATABASE_ID.trim()
     : DEFAULT_FIRESTORE_DB_ID;
 
+// This Hosting site serves the primary Svanam clinic by default. A clinicId URL
+// parameter still overrides it, and deployments can override this build setting.
+const DEFAULT_CLINIC_ID =
+  typeof env.VITE_DEFAULT_CLINIC_ID === "string" && env.VITE_DEFAULT_CLINIC_ID.trim().length > 0
+    ? env.VITE_DEFAULT_CLINIC_ID.trim()
+    : "l3oVt9DgQwUmrSFaWxrA";
+
 const firebaseConfig = {
   apiKey: env.VITE_FIREBASE_API_KEY,
   authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
@@ -321,7 +328,7 @@ export default function App() {
   const [error, setError] = useState("");
   const [syncWarning, setSyncWarning] = useState("");
   const [blockedTitle, setBlockedTitle] = useState("Licence verification required");
-  const requestedClinicId = useState(() => new URLSearchParams(window.location.search).get("clinicId")?.trim() || "")[0];
+  const requestedClinicId = useState(() => new URLSearchParams(window.location.search).get("clinicId")?.trim() || DEFAULT_CLINIC_ID)[0];
   const [clinics, setClinics] = useState<Clinic[]>([]);
   const [clinicsLoaded, setClinicsLoaded] = useState(false);
   const clinic = requestedClinicId
@@ -449,20 +456,24 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [ready]);
 
-  // 2. Resolve the clinic selected by the shared URL, or retain single-clinic discovery for the generic portal.
+  // 2. Resolve the clinic directly. The primary clinic ID is configured at build time,
+  // so the single-clinic patient portal does not need an expensive/fragile collection scan.
+  // Transient API/network failures retry automatically while this page remains open.
   useEffect(() => {
     if (!ready || !auth?.currentUser) return;
     let disposed = false;
 
     const loadViaRest = async () => {
-      try {
-        const endpoint = requestedClinicId
-          ? CLINIC_API_URL + "/v1/clinics/" + encodeURIComponent(requestedClinicId)
-          : CLINIC_API_URL + "/v1/clinics";
-        const response = await fetch(endpoint, {
-          headers: { Authorization: "Bearer " + (await auth!.currentUser!.getIdToken()) }
-        });
-        if (!response.ok) {
+      let attempt = 0;
+      while (!disposed) {
+        try {
+          const endpoint = requestedClinicId
+            ? CLINIC_API_URL + "/v1/clinics/" + encodeURIComponent(requestedClinicId)
+            : CLINIC_API_URL + "/v1/clinics";
+          const response = await fetch(endpoint, {
+            cache: "no-store",
+            headers: { Authorization: "Bearer " + (await auth!.currentUser!.getIdToken()) }
+          });
           if (response.status === 404) {
             if (!disposed) {
               setClinics([]);
@@ -471,29 +482,38 @@ export default function App() {
             }
             return;
           }
-          throw new Error("Clinic profile unavailable (" + response.status + ").");
-        }
-        const data = await response.json() as { clinics?: Clinic[]; clinic?: Clinic };
-        const rows = requestedClinicId
-          ? (data.clinic && data.clinic.active === true ? [data.clinic] : [])
-          : (data.clinics || []);
-        if (!disposed) {
-          setClinics(rows);
+          if (!response.ok) {
+            const message = response.status >= 500 || response.status === 429
+              ? "Clinic service temporarily unavailable (" + response.status + "). Reconnecting automatically…"
+              : "Unable to load clinic profile (" + response.status + ").";
+            throw new Error(message);
+          }
+          const data = await response.json() as { clinics?: Clinic[]; clinic?: Clinic };
+          const rows = requestedClinicId
+            ? (data.clinic && data.clinic.active === true ? [data.clinic] : [])
+            : (data.clinics || []);
+          if (!disposed) {
+            setClinics(rows);
+            setClinicsLoaded(true);
+            setError(rows.length ? "" : "No active clinic was found for this booking link.");
+          }
+          return;
+        } catch (e) {
+          if (disposed) return;
           setClinicsLoaded(true);
-          setError(rows.length ? "" : "No active clinic was found for this booking link.");
-        }
-      } catch (e) {
-        if (!disposed) {
-          setClinicsLoaded(true);
-          setError(e instanceof Error ? e.message : "Clinic profile unavailable.");
+          const message = e instanceof Error ? e.message : "Clinic service temporarily unavailable. Reconnecting automatically…";
+          setError(message);
+          // Retry network failures and temporary server/rate-limit responses. Do not
+          // retry permanent client errors such as an invalid request.
+          if (!/temporarily unavailable|Failed to fetch|NetworkError|Load failed/i.test(message)) return;
+          const delay = Math.min(1500 * (2 ** Math.min(attempt, 5)), 30000);
+          attempt += 1;
+          await new Promise(resolve => window.setTimeout(resolve, delay));
         }
       }
     };
     void loadViaRest();
 
-    // Clinic discovery is served by the authenticated Clinic API. Do not query the
-    // clinic document directly from the public PWA: Firestore rules intentionally
-    // restrict reads of inactive/unregistered clinic records and would mask API results.
     return () => {
       disposed = true;
     };
@@ -916,7 +936,7 @@ export default function App() {
           <p className="muted">Loading clinic details…</p>
         </section>
       )}
-      {clinicsLoaded && clinics.length === 0 && (
+      {clinicsLoaded && clinics.length === 0 && !error && (
         <section className="panel">
           <div className="alert">This clinic has not been set up yet or is currently inactive. Please contact the clinic.</div>
         </section>
