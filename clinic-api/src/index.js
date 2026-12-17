@@ -616,27 +616,32 @@ async function routeData(request, env, identity) {
 }
 
 
-// Cache the public doctor-directory snapshot at Cloudflare's edge.
-// Authentication and license verification still run on every request; only
-// the clinic directory payload is cached. Booking and patient-specific records
-// never pass through this cache.
+// Cache only public clinic directory and date-availability snapshots at the edge.
+// Authentication and license verification still run on every request. Online
+// booking continues to validate availability inside its Firestore transaction.
 async function routeDataWithEdgeCache(request, env, identity) {
   const url = new URL(request.url);
-  const match = /^\/v1\/clinics\/([A-Za-z0-9_-]{1,128})\/doctors$/.exec(url.pathname);
+  const directoryMatch = /^\/v1\/clinics\/([A-Za-z0-9_-]{1,128})\/doctors$/.exec(url.pathname);
+  const availabilityMatch = /^\/v1\/clinics\/([A-Za-z0-9_-]{1,128})\/doctors\/([A-Za-z0-9_-]{1,128})\/availability\/(20\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01]))$/.exec(url.pathname);
   const cache = globalThis.caches?.default;
-  if (!match || !cache) return routeData(request, env, identity);
+  if ((!directoryMatch && !availabilityMatch) || !cache || request.method !== "GET") {
+    return routeData(request, env, identity);
+  }
 
-  const clinicId = match[1];
-  const cacheKey = new Request(
-    new URL("/__clinicqueue_edge_cache/v1/clinics/" + encodeURIComponent(clinicId) + "/doctors", url.origin).toString(),
-    { method: "GET" }
-  );
+  const isDirectory = Boolean(directoryMatch);
+  const clinicId = (directoryMatch || availabilityMatch)[1];
+  const cachePath = isDirectory
+    ? "/__clinicqueue_edge_cache/v1/clinics/" + encodeURIComponent(clinicId) + "/doctors"
+    : "/__clinicqueue_edge_cache/v1/clinics/" + encodeURIComponent(clinicId) + "/doctors/" +
+      encodeURIComponent(availabilityMatch[2]) + "/availability/" + availabilityMatch[3];
+  const ttlSeconds = isDirectory ? 12 : 5;
+  const cacheKey = new Request(new URL(cachePath, url.origin).toString(), { method: "GET" });
 
   try {
     const cached = await cache.match(cacheKey);
     if (cached) return await cached.json();
   } catch (error) {
-    console.warn("Doctor directory edge-cache read skipped:", error?.message || error);
+    console.warn("Clinic public edge-cache read skipped:", error?.message || error);
   }
 
   const data = await routeData(request, env, identity);
@@ -645,12 +650,11 @@ async function routeDataWithEdgeCache(request, env, identity) {
       status: 200,
       headers: {
         "Content-Type": "application/json; charset=utf-8",
-        // Keep queue/status fields fresh while collapsing repeated patient reads.
-        "Cache-Control": "public, max-age=12"
+        "Cache-Control": "public, max-age=" + ttlSeconds
       }
     }));
   } catch (error) {
-    console.warn("Doctor directory edge-cache write skipped:", error?.message || error);
+    console.warn("Clinic public edge-cache write skipped:", error?.message || error);
   }
   return data;
 }
