@@ -898,7 +898,7 @@ export default function App() {
         </section>
       )}
 
-      {!ready && (
+      {!ready && !error && (
         <div className="notice startup-status" role="status">
           <strong>{error ? blockedTitle : "Connecting to the clinic…"}</strong>
           <span>{error || "The patient portal is opening. You can keep this page open while it reconnects."}</span>
