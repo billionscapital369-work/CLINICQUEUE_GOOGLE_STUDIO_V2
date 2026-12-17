@@ -349,6 +349,7 @@ export default function App() {
   const [clinicPlans, setClinicPlans] = useState<Record<string, AvailabilityPlan>>({});
   const [date, setDate] = useState(todayKey());
   const [restAvailability, setRestAvailability] = useState<ResolvedAvailability | null>(null);
+  const [restAvailabilityByDate, setRestAvailabilityByDate] = useState<Record<string, ResolvedAvailability>>({});
   const [availabilityLoaded, setAvailabilityLoaded] = useState(false);
   const [availabilityError, setAvailabilityError] = useState("");
 
@@ -670,7 +671,56 @@ export default function App() {
     };
   }, [clinicId, doctorId, date, ready]);
 
-  // Computed resolved availability combining live Firestore snapshot + REST check
+  // Server-authoritative availability for every visible calendar date.
+  // Older app builds may have written date overrides that a client-side Firestore
+  // listener cannot resolve (for example, legacy document metadata). Read each
+  // visible date through the same licensed API used by booking validation.
+  useEffect(() => {
+    if (!clinicId || !doctorId || !ready || !auth?.currentUser) {
+      setRestAvailabilityByDate({});
+      return;
+    }
+    let disposed = false;
+    const refreshCalendar = async () => {
+      const dateKeys = Array.from({ length: 14 }, (_, index) => addDays(todayKey(), index));
+      const user = auth?.currentUser;
+      if (!user) return;
+      const token = await user.getIdToken();
+      const entries = await Promise.all(dateKeys.map(async dateKey => {
+        try {
+          const response = await fetch(
+            CLINIC_API_URL + "/v1/clinics/" + encodeURIComponent(clinicId) +
+              "/doctors/" + encodeURIComponent(doctorId) + "/availability/" + encodeURIComponent(dateKey),
+            { cache: "no-store", headers: { Authorization: "Bearer " + token } }
+          );
+          if (!response.ok) return null;
+          const data = await response.json() as { availability: ResolvedAvailability | null };
+          return data.availability ? [dateKey, data.availability] as const : null;
+        } catch {
+          return null;
+        }
+      }));
+      if (!disposed) {
+        const resolved = Object.fromEntries(entries.filter((entry): entry is readonly [string, ResolvedAvailability] => entry !== null));
+        setRestAvailabilityByDate(resolved);
+      }
+    };
+    void refreshCalendar();
+    const timer = window.setInterval(() => void refreshCalendar(), 20_000);
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") void refreshCalendar();
+    };
+    window.addEventListener("focus", refreshWhenVisible);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshWhenVisible);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+    };
+  }, [clinicId, doctorId, ready]);
+
+  // Computed resolved availability combining live Firestore snapshot + server-authoritative REST data.
   const localResolved = useMemo(() => {
     return resolveDoctorDateAvailability({
       clinic,
@@ -682,12 +732,10 @@ export default function App() {
   }, [clinic, selectedDoctor, doctorPlans, clinicPlans, date]);
 
   const effectiveAvailability: ResolvedAvailability = useMemo(() => {
-    const selectedDoctorPlan = selectedDoctor ? doctorPlans[`${selectedDoctor.id}__${date}`] : undefined;
-    const selectedClinicPlan = clinicPlans[date];
-    // A plan for a different doctor/date must not mask the server's resolved availability.
-    if (selectedDoctorPlan || selectedClinicPlan) return localResolved;
-    return restAvailability || localResolved;
-  }, [selectedDoctor, doctorPlans, clinicPlans, date, restAvailability, localResolved]);
+    // REST reads the exact saved document from the licensed API and is authoritative
+    // over a possibly stale client snapshot from an older installed app.
+    return restAvailability || restAvailabilityByDate[date] || localResolved;
+  }, [restAvailability, restAvailabilityByDate, date, localResolved]);
 
   const upcomingDays = useMemo(() => {
     const base = todayKey();
@@ -700,9 +748,9 @@ export default function App() {
         clinicPlan: clinicPlans[dk],
         dateKey: dk
       });
-      return { dateKey: dk, ...formatDateChip(dk), resolved };
+      return { dateKey: dk, ...formatDateChip(dk), resolved: restAvailabilityByDate[dk] || resolved };
     });
-  }, [clinic, selectedDoctor, doctorPlans, clinicPlans]);
+  }, [clinic, selectedDoctor, doctorPlans, clinicPlans, restAvailabilityByDate]);
 
   const unavailable = !doctorsLoaded || !selectedDoctor || !effectiveAvailability.bookable || (!availabilityLoaded && Boolean(availabilityError));
 
