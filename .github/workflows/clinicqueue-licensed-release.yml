@@ -9,6 +9,7 @@ on:
       - 'gradle/**'
       - 'build.gradle.kts'
       - 'gradle.properties'
+      - '.env.example'
       - 'gradlew'
       - 'settings.gradle.kts'
       - '.github/workflows/clinicqueue-licensed-release.yml'
