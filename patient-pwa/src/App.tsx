@@ -566,7 +566,7 @@ export default function App() {
     };
 
     void loadDoctorsRest();
-    const refreshId = window.setInterval(() => { void loadDoctorsRest(); }, 15_000);
+    const refreshId = window.setInterval(() => { void loadDoctorsRest(); }, 60_000);
     const refreshWhenVisible = () => {
       if (document.visibilityState === "visible") void loadDoctorsRest();
     };
@@ -731,8 +731,10 @@ export default function App() {
         setRestAvailabilityByDate(resolved);
       }
     };
+    // Load the 14-day calendar once for this clinic/doctor selection.
+    // Firestore availability listeners above keep these dates live; refresh the
+    // licensed API snapshot only when the patient returns to the foreground.
     void refreshCalendar();
-    const timer = window.setInterval(() => void refreshCalendar(), 20_000);
     const refreshWhenVisible = () => {
       if (document.visibilityState === "visible") void refreshCalendar();
     };
@@ -740,7 +742,6 @@ export default function App() {
     document.addEventListener("visibilitychange", refreshWhenVisible);
     return () => {
       disposed = true;
-      window.clearInterval(timer);
       window.removeEventListener("focus", refreshWhenVisible);
       document.removeEventListener("visibilitychange", refreshWhenVisible);
     };
