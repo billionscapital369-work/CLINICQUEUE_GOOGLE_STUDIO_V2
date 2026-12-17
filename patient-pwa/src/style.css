@@ -547,3 +547,127 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     overflow-wrap: break-word !important;
   }
 }
+
+
+/* Targeted phone fix for selected-doctor details inside Choose Appointment Date.
+   Use a two-column grid so the text always receives the available width. */
+@media screen and (max-width: 700px) {
+  .booking-panel .doctor-profile-banner {
+    display: grid !important;
+    grid-template-columns: 56px minmax(0, 1fr) !important;
+    grid-template-rows: auto auto;
+    align-items: center !important;
+    justify-items: stretch;
+    column-gap: 12px !important;
+    row-gap: 8px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    padding: 14px !important;
+    overflow: hidden;
+  }
+  .booking-panel .doctor-profile-banner > img,
+  .booking-panel .doctor-profile-banner > .doctor-profile-placeholder {
+    grid-column: 1;
+    grid-row: 1;
+    width: 56px !important;
+    height: 56px !important;
+    min-width: 56px !important;
+    max-width: 56px !important;
+    flex: none !important;
+    border-radius: 15px !important;
+  }
+  .booking-panel .doctor-profile-copy {
+    grid-column: 2;
+    grid-row: 1;
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    flex: none !important;
+  }
+  .booking-panel .doctor-profile-copy > span,
+  .booking-panel .doctor-profile-copy h2,
+  .booking-panel .doctor-profile-copy p,
+  .booking-panel .doctor-profile-copy small {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    writing-mode: horizontal-tb !important;
+    text-orientation: mixed !important;
+    word-break: normal !important;
+    overflow-wrap: break-word !important;
+    white-space: normal !important;
+    line-height: 1.4;
+  }
+  .booking-panel .doctor-profile-copy h2 {
+    font-size: 17px !important;
+    margin: 3px 0 5px !important;
+  }
+  .booking-panel .doctor-profile-copy p { font-size: 12px !important; margin: 0 0 4px !important; }
+  .booking-panel .doctor-profile-copy small { font-size: 11px !important; }
+  .booking-panel .doctor-profile-banner > .status-pill {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: start;
+    width: max-content;
+    max-width: 100%;
+    margin: 0 !important;
+    white-space: normal !important;
+  }
+  .booking-panel .step > div { width: calc(100% - 42px); min-width: 0; }
+  .booking-panel .step h2,
+  .booking-panel .step p {
+    width: 100%;
+    writing-mode: horizontal-tb !important;
+    word-break: normal !important;
+    overflow-wrap: break-word !important;
+  }
+  .booking-panel .date-strip {
+    display: flex !important;
+    flex-flow: row nowrap !important;
+    width: 100%;
+    overflow-x: auto;
+    gap: 8px;
+  }
+  .booking-panel .date-tile {
+    flex: 0 0 64px !important;
+    width: 64px !important;
+    min-width: 64px !important;
+    white-space: nowrap;
+  }
+  .booking-panel label { display: block; width: 100%; }
+  .booking-panel input[type="date"] {
+    display: block;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    min-height: 48px;
+    font-size: 16px;
+  }
+  .doctor-card .doctor-card-top {
+    display: grid !important;
+    grid-template-columns: 52px minmax(0, 1fr) !important;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+  }
+  .doctor-card .doctor-identity { width: 100%; min-width: 0; }
+  .doctor-card .doctor-name-row,
+  .doctor-card .doctor-meta-row {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .doctor-card .doctor-name-row strong,
+  .doctor-card .doctor-sub,
+  .doctor-card .doctor-schedule,
+  .doctor-card .live-chamber,
+  .doctor-card .status-pill {
+    writing-mode: horizontal-tb !important;
+    word-break: normal !important;
+    overflow-wrap: break-word !important;
+    white-space: normal !important;
+    line-height: 1.4;
+  }
+}
