@@ -639,7 +639,7 @@ async function routeDataWithEdgeCache(request, env, identity) {
     console.warn("Doctor directory edge-cache read skipped:", error?.message || error);
   }
 
-  const data = await routeDataWithEdgeCache(request, env, identity);
+  const data = await routeData(request, env, identity);
   try {
     await cache.put(cacheKey, new Response(JSON.stringify(data), {
       status: 200,
@@ -692,7 +692,7 @@ export default {
           expiresAt: license.expiresAt, customToken }, 200, headers);
       }
       await verifyMasterLicense(env);
-      const data = await routeData(request, env, identity);
+      const data = await routeDataWithEdgeCache(request, env, identity);
       return json(data, 200, headers);
     } catch (error) {
       if (error instanceof LicenseRejectionError) {
