@@ -672,7 +672,9 @@ export default {
     if (request.method !== "GET" && !(request.method === "POST" && ["/v1/session","/v1/bookings/online","/v1/bookings/walk-in","/v1/appointments/reassign"].includes(url.pathname))) {
       return json({ error: "NOT_FOUND" }, 404, headers);
     }
+    let diagnosticStage = "request";
     try {
+      diagnosticStage = "firebase-authentication";
       const expectedProjectId = (typeof env.CLINIC_PROJECT_ID === "string" && env.CLINIC_PROJECT_ID.trim()) || PROJECT_ID;
       const identity = await authenticate(request, expectedProjectId);
       if (url.pathname === "/v1/session" && request.method === "POST") {
@@ -695,7 +697,9 @@ export default {
           projectId: expectedProjectId, licenseType: license.licenseType,
           expiresAt: license.expiresAt, customToken }, 200, headers);
       }
+      diagnosticStage = "master-license-verification";
       await verifyMasterLicense(env);
+      diagnosticStage = "clinic-firestore-read";
       const data = await routeDataWithEdgeCache(request, env, identity);
       return json(data, 200, headers);
     } catch (error) {
@@ -709,6 +713,12 @@ export default {
         }, 403, headers);
       }
       const code = error?.message || "SESSION_REJECTED";
+      console.error("Clinic API request failed", {
+        stage: diagnosticStage,
+        code: String(code).slice(0, 100),
+        path: url.pathname,
+        method: request.method
+      });
       const status = ["UNAUTHENTICATED","TOKEN_EXPIRED","WRONG_PROJECT","INVALID_SUBJECT","INVALID_ISSUED_AT","INVALID_AUTH_TIME"].includes(code) ? 401 :
         ["LICENSE_NOT_ACTIVE","LICENSE_PAUSED","LICENSE_EXPIRED","LICENSE_NOT_FOUND","FORBIDDEN","CLINIC_UNAVAILABLE","DATE_UNAVAILABLE","CLINIC_CLOSED_SUNDAY","DOCTOR_UNAVAILABLE","DOCTOR_NOT_SCHEDULED"].includes(code) ? 403 :
         ["CLINIC_NOT_FOUND","APPOINTMENT_NOT_FOUND","NOT_FOUND"].includes(code) ? 404 :
