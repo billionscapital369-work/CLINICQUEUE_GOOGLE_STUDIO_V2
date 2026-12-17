@@ -1,0 +1,27 @@
+name: Temporary source archive
+on:
+  push:
+    branches:
+      - temporary-source-archive-20261217
+permissions:
+  contents: read
+  actions: write
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Create clean source archive
+        run: |
+          git archive --format=zip --prefix=CLINICQUEUE_GOOGLE_STUDIO_V2/ HEAD \
+            $(git ls-tree -r --name-only HEAD | grep -v '^.github/workflows/temporary-source-archive.yml$') \
+            > /tmp/CLINICQUEUE_GOOGLE_STUDIO_V2.zip
+          unzip -t /tmp/CLINICQUEUE_GOOGLE_STUDIO_V2.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CLINICQUEUE-GOOGLE-STUDIO-V2-SOURCE
+          path: /tmp/CLINICQUEUE_GOOGLE_STUDIO_V2.zip
+          if-no-files-found: error
+          retention-days: 3
