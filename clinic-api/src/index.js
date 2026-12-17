@@ -615,6 +615,46 @@ async function routeData(request, env, identity) {
   throw new Error("NOT_FOUND");
 }
 
+
+// Cache the public doctor-directory snapshot at Cloudflare's edge.
+// Authentication and license verification still run on every request; only
+// the clinic directory payload is cached. Booking and patient-specific records
+// never pass through this cache.
+async function routeDataWithEdgeCache(request, env, identity) {
+  const url = new URL(request.url);
+  const match = /^\\/v1\\/clinics\\/([A-Za-z0-9_-]{1,128})\\/doctors$/.exec(url.pathname);
+  const cache = globalThis.caches?.default;
+  if (!match || !cache) return routeData(request, env, identity);
+
+  const clinicId = match[1];
+  const cacheKey = new Request(
+    new URL("/__clinicqueue_edge_cache/v1/clinics/" + encodeURIComponent(clinicId) + "/doctors", url.origin).toString(),
+    { method: "GET" }
+  );
+
+  try {
+    const cached = await cache.match(cacheKey);
+    if (cached) return await cached.json();
+  } catch (error) {
+    console.warn("Doctor directory edge-cache read skipped:", error?.message || error);
+  }
+
+  const data = await routeDataWithEdgeCache(request, env, identity);
+  try {
+    await cache.put(cacheKey, new Response(JSON.stringify(data), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        // Keep queue/status fields fresh while collapsing repeated patient reads.
+        "Cache-Control": "public, max-age=12"
+      }
+    }));
+  } catch (error) {
+    console.warn("Doctor directory edge-cache write skipped:", error?.message || error);
+  }
+  return data;
+}
+
 export default {
   async fetch(request, env) {
     let headers;
