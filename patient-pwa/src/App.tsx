@@ -364,7 +364,7 @@ export default function App() {
   useEffect(() => {
     if (!auth) return;
     let disposed = false;
-    const verifySession = async (user: import("firebase/auth").User) => {
+    const verifySession = async (user: import("firebase/auth").User, attempt = 0) => {
       try {
         const token = await user.getIdToken();
         const outcome = await verifyPwaSessionWithApi({
@@ -381,6 +381,9 @@ export default function App() {
           setReady(false);
           setBlockedTitle(outcome.title);
           setError(outcome.message);
+          if (outcome.temporary && attempt < 3) {
+            window.setTimeout(() => { if (!disposed) void verifySession(user, attempt + 1); }, 2500);
+          }
           return;
         }
         setError("");
@@ -389,8 +392,11 @@ export default function App() {
       } catch (e) {
         if (!disposed) {
           setReady(false);
-          setBlockedTitle("Licence verification required");
+          setBlockedTitle("Clinic connection unavailable");
           setError(e instanceof Error ? e.message : "Clinic licence verification failed. Please retry.");
+          if (attempt < 3) {
+            window.setTimeout(() => { if (!disposed) void verifySession(user, attempt + 1); }, 2500);
+          }
         }
       }
     };
@@ -829,19 +835,6 @@ export default function App() {
     );
   }
 
-  if (!ready) {
-    return (
-      <main className="shell">
-        <section className="panel">
-          <p className="eyebrow">CLINICQUEUE</p>
-          <h1>{error ? blockedTitle : "Loading patient portal…"}</h1>
-          {error && <div className="alert" role="alert">{error}</div>}
-          {!error && <p className="muted">Please wait while your booking page loads.</p>}
-        </section>
-      </main>
-    );
-  }
-
   return (
     <main className="shell">
       <header className="top clinic-header">
@@ -905,7 +898,14 @@ export default function App() {
         </section>
       )}
 
-      {error && <div className="alert" role="alert">{error}</div>}
+      {!ready && (
+        <div className="notice startup-status" role="status">
+          <strong>{error ? blockedTitle : "Connecting to the clinic…"}</strong>
+          <span>{error || "The patient portal is opening. You can keep this page open while it reconnects."}</span>
+          <button type="button" className="secondary startup-refresh" onClick={() => window.location.reload()}>Refresh portal</button>
+        </div>
+      )}
+      {error && <div className="alert" role="alert">{error} <button type="button" className="secondary startup-refresh" onClick={() => window.location.reload()}>Refresh portal</button></div>}
       {syncWarning && <div className="alert" role="status">{syncWarning}</div>}
 
       {!clinicsLoaded && (
