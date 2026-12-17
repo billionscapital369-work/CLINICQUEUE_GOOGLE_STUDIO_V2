@@ -38,6 +38,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +61,7 @@ import com.example.domain.DoctorProfile
 import com.example.domain.QueueBusinessRules
 import com.example.ui.theme.TokenMonoFontFamily
 import com.example.util.ImageEncodingHelper
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -605,57 +607,54 @@ internal fun AdminQueueMonitorCard(
     onRequestReassign: (Appointment) -> Unit,
 ) {
     var doctorQueueFilter by rememberSaveable(clinicId) { mutableStateOf("ALL") }
-    var queueDateFilter by rememberSaveable(clinicId) { mutableStateOf("") }
     var queueStatusFilter by rememberSaveable(clinicId) { mutableStateOf("ALL") }
+    var todayKey by remember(clinicId) { mutableStateOf(QueueBusinessRules.todayIstDateKey()) }
 
-    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+    // Keep the live activity date aligned to India time even if the screen stays open at midnight.
+    LaunchedEffect(clinicId) {
+        while (true) {
+            val current = QueueBusinessRules.todayIstDateKey()
+            if (todayKey != current) todayKey = current
+            delay(30_000L)
+        }
+    }
+
+    Card(modifier = Modifier.fillMaxWidth().testTag("admin_today_activity_card"), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Appointments & Queue by Doctor", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text("Each doctor maintains an independent daily queue. Historic clinic-wide records without a doctor remain Unassigned / Historical.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Today's Patient Activity", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("$todayKey · Live updates · Completed patients remain visible until today's activity rolls over.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(selected = doctorQueueFilter == "ALL", onClick = { doctorQueueFilter = "ALL" }, label = { Text("All doctors") })
-                doctors.forEach { doctor -> FilterChip(selected = doctorQueueFilter == doctor.id, onClick = { doctorQueueFilter = doctor.id }, label = { Text("${doctor.displayCode()} ${doctor.name.take(12)}") }) }
-                FilterChip(selected = doctorQueueFilter == "UNASSIGNED", onClick = { doctorQueueFilter = "UNASSIGNED" }, label = { Text("Unassigned") })
+                doctors.filter { it.active && !it.isRemoved }.forEach { doctor ->
+                    FilterChip(selected = doctorQueueFilter == doctor.id, onClick = { doctorQueueFilter = doctor.id }, label = { Text("${doctor.displayCode()} ${doctor.name.take(12)}") })
+                }
             }
-            OutlinedTextField(
-                value = queueDateFilter,
-                onValueChange = { queueDateFilter = it.filter { char -> char.isDigit() || char == '-' }.take(10) },
-                label = { Text("Filter operating date (YYYY-MM-DD)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
             Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("ALL", "WAITING", "IN_CONSULTATION", "COMPLETED", "ABSENT", "CANCELLED").forEach { status ->
                     FilterChip(
                         selected = queueStatusFilter == status,
                         onClick = { queueStatusFilter = status },
-                        label = { Text(if (status == "ALL") "All status" else status.replace('_', ' ')) },
+                        label = { Text(if (status == "ALL") "All today" else status.replace('_', ' ')) },
                     )
                 }
             }
             val matchingAppointments = appointments.filter { appt ->
-                val doctorMatches = when (doctorQueueFilter) {
-                    "ALL" -> true
-                    "UNASSIGNED" -> appt.doctorId.isBlank()
-                    else -> appt.doctorId == doctorQueueFilter
-                }
-                val dateMatches = queueDateFilter.isBlank() || appt.operatingDate == queueDateFilter
-                val statusMatches = queueStatusFilter == "ALL" || appt.queueStatusEnum().name == queueStatusFilter
-                doctorMatches && dateMatches && statusMatches
+                appt.operatingDate == todayKey &&
+                    (doctorQueueFilter == "ALL" || appt.doctorId == doctorQueueFilter) &&
+                    (queueStatusFilter == "ALL" || appt.queueStatusEnum().name == queueStatusFilter)
             }
             val filtered = matchingAppointments.sortedWith(
-                compareByDescending<Appointment> { it.operatingDate }
-                    .thenBy { it.doctorId }
+                compareBy<Appointment> { it.doctorId }
                     .thenBy { it.queueNumber }
-            ).take(60)
-            Text("Showing ${filtered.size} of ${matchingAppointments.size} matching appointments", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (filtered.isEmpty()) Text("No appointments in this filter.")
+            )
+            Text("Showing ${filtered.size} of ${matchingAppointments.size} patients for today", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (filtered.isEmpty()) Text("No patient activity recorded for today.")
             filtered.forEach { appt ->
                 Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(appt.patientName, fontWeight = FontWeight.SemiBold)
-                        val assigned = if (appt.doctorId.isBlank()) "Unassigned / Historical" else doctors.firstOrNull { it.id == appt.doctorId }?.name ?: appt.doctorName.ifBlank { "Unassigned / Historical" }
-                        Text("$assigned · ${appt.operatingDate}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val assigned = if (appt.doctorId.isBlank()) "Unassigned" else doctors.firstOrNull { it.id == appt.doctorId }?.name ?: appt.doctorName.ifBlank { "Unassigned" }
+                        Text("$assigned · Today · ${appt.bookingSource.replace('_', ' ')}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(appt.queueLabel(), fontWeight = FontWeight.Bold)
