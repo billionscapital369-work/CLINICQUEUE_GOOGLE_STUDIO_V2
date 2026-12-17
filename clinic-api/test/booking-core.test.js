@@ -186,6 +186,33 @@ test("per-doctor availability isolates future dates from today's status and chec
   assert.equal(futureResult.bookable, true);
   assert.equal(futureResult.status, "IN_CLINIC");
 
+  // Sunday clinic closure matches the authoritative booking API:
+  // only explicit IN_TOWN / IN_CLINIC clinic plans override sundayClosed.
+  for (const status of ["IN_TOWN", "IN_CLINIC"]) {
+    const allowed = resolveDoctorDateAvailability({
+      clinic, doctor, doctorAvailability: null,
+      clinicAvailability: { status },
+      operatingDate: "2026-12-20", todayKey: "2026-12-14"
+    });
+    assert.equal(allowed.bookable, true, status + " explicitly opens the clinic on Sunday");
+  }
+  const availableForBookingsSunday = resolveDoctorDateAvailability({
+    clinic, doctor, doctorAvailability: null,
+    clinicAvailability: { status: "AVAILABLE_FOR_BOOKINGS" },
+    operatingDate: "2026-12-20", todayKey: "2026-12-14"
+  });
+  assert.equal(availableForBookingsSunday.bookable, false);
+  assert.equal(availableForBookingsSunday.status, "HOSPITAL_CLOSED");
+
+  // A doctor-specific bookable override retains precedence over clinic Sunday closure.
+  const doctorSundayOverride = resolveDoctorDateAvailability({
+    clinic, doctor,
+    doctorAvailability: { status: "AVAILABLE_FOR_BOOKINGS" },
+    clinicAvailability: null,
+    operatingDate: "2026-12-20", todayKey: "2026-12-14"
+  });
+  assert.equal(doctorSundayOverride.bookable, true);
+
   // Doctor-specific future plan blocks Dec 20 but leaves Dec 21 open
   const blockedFuture = resolveDoctorDateAvailability({
     clinic,

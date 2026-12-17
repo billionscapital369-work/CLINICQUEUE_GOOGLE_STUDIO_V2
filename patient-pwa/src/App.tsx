@@ -244,7 +244,7 @@ function resolveDoctorDateAvailability(params: {
       bookable: false
     };
   }
-  if (clinic?.sundayClosed === true && isSunday && !BOOKABLE_STATUSES.has(clinicPlan?.status || "")) {
+  if (clinic?.sundayClosed === true && isSunday && clinicPlan?.status !== "IN_TOWN" && clinicPlan?.status !== "IN_CLINIC") {
     return { status: "HOSPITAL_CLOSED", returnDate: "", note: "Closed on Sunday", bookable: false };
   }
   if (!isDoctorScheduledOnDate(doctor, dateKey)) {
