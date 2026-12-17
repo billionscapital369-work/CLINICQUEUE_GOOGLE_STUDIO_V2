@@ -565,7 +565,14 @@ export default function App() {
       snap => {
         const next: Record<string, AvailabilityPlan> = {};
         snap.docs.forEach(d => {
-          next[d.id] = { id: d.id, ...(d.data() as AvailabilityPlan) };
+          const plan = { id: d.id, ...(d.data() as AvailabilityPlan) };
+          const separator = d.id.lastIndexOf("__");
+          const doctorKey = plan.doctorId || (separator > 0 ? d.id.slice(0, separator) : "");
+          const planDate = plan.dateKey || (separator > 0 ? d.id.slice(separator + 2) : "");
+          // Index by the explicit Firestore fields as well as the document ID.
+          // This keeps Android-written plans resolvable if the document ID format changes.
+          if (doctorKey && planDate) next[`${doctorKey}__${planDate}`] = plan;
+          next[d.id] = plan;
         });
         setDoctorPlans(next);
       },
@@ -675,11 +682,12 @@ export default function App() {
   }, [clinic, selectedDoctor, doctorPlans, clinicPlans, date]);
 
   const effectiveAvailability: ResolvedAvailability = useMemo(() => {
-    if (Object.keys(doctorPlans).length > 0 || Object.keys(clinicPlans).length > 0 || !restAvailability) {
-      return localResolved;
-    }
-    return restAvailability;
-  }, [doctorPlans, clinicPlans, restAvailability, localResolved]);
+    const selectedDoctorPlan = selectedDoctor ? doctorPlans[`${selectedDoctor.id}__${date}`] : undefined;
+    const selectedClinicPlan = clinicPlans[date];
+    // A plan for a different doctor/date must not mask the server's resolved availability.
+    if (selectedDoctorPlan || selectedClinicPlan) return localResolved;
+    return restAvailability || localResolved;
+  }, [selectedDoctor, doctorPlans, clinicPlans, date, restAvailability, localResolved]);
 
   const upcomingDays = useMemo(() => {
     const base = todayKey();
