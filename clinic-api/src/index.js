@@ -622,7 +622,7 @@ async function routeData(request, env, identity) {
 // never pass through this cache.
 async function routeDataWithEdgeCache(request, env, identity) {
   const url = new URL(request.url);
-  const match = /^\\/v1\\/clinics\\/([A-Za-z0-9_-]{1,128})\\/doctors$/.exec(url.pathname);
+  const match = /^\/v1\/clinics\/([A-Za-z0-9_-]{1,128})\/doctors$/.exec(url.pathname);
   const cache = globalThis.caches?.default;
   if (!match || !cache) return routeData(request, env, identity);
 
