@@ -122,7 +122,7 @@ export async function listClinicDoctorDirectory(env, clinicId) {
   const doctors = await listClinicCollection(env, clinicId, "doctors");
   const activeDoctors = doctors.filter(doctor => doctor.active === true && doctor.isRemoved !== true);
   const clinic = await getClinic(env, clinicId);
-  const legacyAdded = Boolean(clinic?.doctorName && !doctors.some(doctor => doctor.id === "legacy-primary"));
+  // DR001 is the canonical owner/primary doctor record. Do not append a second\n  // legacy clinic-profile entry when DR001 already exists (even if inactive/removed).\n  const hasPrimaryDoctorRecord = doctors.some(doctor =>\n    doctor.id === "DR001" || String(doctor.doctorId || "").toUpperCase() === "DR001" || doctor.id === "legacy-primary"\n  );\n  const legacyAdded = Boolean(clinic?.doctorName && !hasPrimaryDoctorRecord);
   if (legacyAdded) {
     activeDoctors.push({ id:"legacy-primary", doctorId:"legacy-primary", clinicId, name:clinic.doctorName,
       specialization:clinic.doctorSpecialization || "", active:true, legacy:true });
